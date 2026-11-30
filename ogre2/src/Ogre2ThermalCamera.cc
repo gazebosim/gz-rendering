@@ -76,7 +76,8 @@ inline namespace GZ_RENDERING_VERSION_NAMESPACE {
 //
 /// \brief Helper class for switching the ogre item's material to heat source
 /// material when a thermal camera is being rendered.
-class Ogre2ThermalCameraMaterialSwitcher : public Ogre::Camera::Listener
+class GZ_RENDERING_OGRE2_HIDDEN Ogre2ThermalCameraMaterialSwitcher
+    : public Ogre::Camera::Listener
 {
   /// \brief constructor
   /// \param[in] _scene the scene manager responsible for rendering
@@ -192,7 +193,7 @@ class Ogre2ThermalCameraMaterialSwitcher : public Ogre::Camera::Listener
 
 /// \internal
 /// \brief Private data for the Ogre2ThermalCamera class
-class gz::rendering::Ogre2ThermalCameraPrivate
+class GZ_RENDERING_OGRE2_HIDDEN gz::rendering::Ogre2ThermalCameraPrivate
 {
   /// \brief Outgoing thermal data, used by newThermalFrame event.
   public: uint16_t *thermalImage = nullptr;

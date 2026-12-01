@@ -25,6 +25,7 @@
 #include <cstdint>
 
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include <gz/math/Helpers.hh>
 #include <gz/math/Matrix4.hh>
@@ -186,9 +187,12 @@ void OgreDepthCamera::CreateCamera()
   this->ogreNode->attachObject(this->ogreCamera);
 
   // rotate to Gazebo coordinate system
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->ogreCamera->yaw(Ogre::Degree(-90.0));
   this->ogreCamera->roll(Ogre::Degree(-90.0));
   this->ogreCamera->setFixedYawAxis(false);
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   // TODO(anyone): provide api access
   this->ogreCamera->setRenderingDistance(0);
@@ -408,12 +412,16 @@ void OgreDepthCamera::UpdateRenderTarget(OgreRenderTexturePtr _target,
   autoParamDataSource.setCurrentCamera(this->ogreCamera, true);
 
   renderSys->setLightingEnabled(false);
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   renderSys->_setFog(Ogre::FOG_NONE);
 
   // These two lines don't seem to do anything useful
   renderSys->_setProjectionMatrix(
       this->ogreCamera->getProjectionMatrixRS());
   renderSys->_setViewMatrix(this->ogreCamera->getViewMatrix(true));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   pass->_updateAutoParams(&autoParamDataSource, 1);
 
@@ -474,8 +482,12 @@ void OgreDepthCamera::notifyRenderSingleObject(Ogre::Renderable *_rend,
   _rend->getWorldTransforms(xform);
   Ogre::RenderSystem *renderSys =
       this->scene->OgreSceneManager()->getDestinationRenderSystem();
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   renderSys->_setWorldMatrix(xform[0]);
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 //////////////////////////////////////////////////
 void OgreDepthCamera::PostRender()

@@ -20,6 +20,7 @@
 
 #include "gz/common/Console.hh"
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 #include "gz/rendering/RenderTypes.hh"
 #include "gz/rendering/ogre/OgreIncludes.hh"
 #include "gz/rendering/ogre/OgreMaterialSwitcher.hh"
@@ -226,10 +227,13 @@ Ogre::Entity *OgreSelectionBuffer::OnSelectionClick(const int _x, const int _y)
   transMatrix[1][3] += y1+y2;
   this->dataPtr->selectionCamera->setCustomProjectionMatrix(true,
       scaleMatrix * transMatrix * this->dataPtr->camera->getProjectionMatrix());
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->selectionCamera->setPosition(
       this->dataPtr->camera->getDerivedPosition());
   this->dataPtr->selectionCamera->setOrientation(
       this->dataPtr->camera->getDerivedOrientation());
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
   Ogre::Viewport* renderViewport = this->dataPtr->renderTexture->getViewport(0);
   renderViewport->setDimensions(0, 0, width, height);
 

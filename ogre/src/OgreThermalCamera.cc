@@ -27,6 +27,7 @@
 #include <variant>
 
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 #include <gz/math/Helpers.hh>
 #include "gz/rendering/ShaderParams.hh"
 #include "gz/rendering/ogre/OgreThermalCamera.hh"
@@ -379,9 +380,12 @@ void OgreThermalCamera::CreateCamera()
   this->ogreNode->attachObject(this->ogreCamera);
 
   // rotate to Gazebo coordinate system
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->ogreCamera->yaw(Ogre::Degree(-90.0));
   this->ogreCamera->roll(Ogre::Degree(-90.0));
   this->ogreCamera->setFixedYawAxis(false);
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   // TODO(anyone): provide api access
   this->ogreCamera->setRenderingDistance(0);

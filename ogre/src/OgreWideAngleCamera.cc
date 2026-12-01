@@ -33,6 +33,7 @@
 #endif
 
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include "gz/rendering/CameraLens.hh"
 
@@ -348,9 +349,12 @@ void OgreWideAngleCamera::CreateCamera()
   }
 
   this->ogreNode->attachObject(this->dataPtr->ogreCamera);
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setFixedYawAxis(false);
   this->dataPtr->ogreCamera->yaw(Ogre::Degree(-90));
   this->dataPtr->ogreCamera->roll(Ogre::Degree(-90));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setAutoAspectRatio(true);
 }
 
@@ -359,6 +363,8 @@ void OgreWideAngleCamera::CreateEnvCameras()
 {
   double nearPlane = this->NearClipPlane();
   double farPlane = this->FarClipPlane();
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
   {
     std::stringstream name_str;
@@ -391,6 +397,7 @@ void OgreWideAngleCamera::CreateEnvCameras()
   this->dataPtr->envCameras[3]->pitch(Ogre::Degree(-90));
   this->dataPtr->envCameras[5]->yaw(Ogre::Degree(180));
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 
 //////////////////////////////////////////////////

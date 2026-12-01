@@ -110,7 +110,7 @@ void OgreSelectionBuffer::Update()
   }
 
   this->dataPtr->renderTexture->copyContentsToMemory(*this->dataPtr->pixelBox,
-      Ogre::RenderTarget::FB_FRONT);
+      *this->dataPtr->pixelBox, Ogre::RenderTarget::FB_FRONT);
 }
 
 /////////////////////////////////////////////////
@@ -313,7 +313,7 @@ void OgreSelectionBuffer::ShowOverlay(const bool _show)
     this->dataPtr->selectionDebugOverlay->hide();
 }
 #else
-void OgreSelectionBuffer::ShowOverlay(const bool _show)
+void OgreSelectionBuffer::ShowOverlay(const bool /*_show*/)
 {
   gzerr << "Selection debug overlay disabled for Ogre > 1.9\n";
 }

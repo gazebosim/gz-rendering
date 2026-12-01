@@ -513,7 +513,7 @@ void OgreDepthCamera::PostRender()
     Ogre::PixelBox ogrePixelBox(width, height, 1,
         OgreConversions::Convert(colorFormat), this->dataPtr->colorBuffer);
     this->dataPtr->colorTexture->RenderTarget()->copyContentsToMemory(
-        ogrePixelBox);
+        ogrePixelBox, ogrePixelBox);
   }
 
   // fill depthBuffer and clamp values

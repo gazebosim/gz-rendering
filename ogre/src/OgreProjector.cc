@@ -435,8 +435,8 @@ std::unordered_set<std::string> OgreProjectorListener::FindVisibleMaterials()
   for (it = result.movables.begin(); it != result.movables.end(); ++it)
   {
     Ogre::Entity *entity = dynamic_cast<Ogre::Entity*>(*it);
-    if (entity && !entity->getUserObjectBindings().getUserAny().isEmpty() &&
-        entity->getUserObjectBindings().getUserAny().getType() ==
+    if (entity && entity->getUserObjectBindings().getUserAny().has_value() &&
+        entity->getUserObjectBindings().getUserAny().type() ==
         typeid(unsigned int))
     {
       for (size_t i = 0; i < entity->getNumSubEntities(); i++)

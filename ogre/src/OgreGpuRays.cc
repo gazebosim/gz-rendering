@@ -21,6 +21,7 @@
 #include <gz/common/Mesh.hh>
 #include <gz/common/SubMesh.hh>
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include <gz/math/Color.hh>
 #include <gz/math/Helpers.hh>
@@ -276,9 +277,12 @@ void OgreGpuRays::CreateCamera()
   }
 
   this->ogreNode->attachObject(this->dataPtr->ogreCamera);
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setFixedYawAxis(false);
   this->dataPtr->ogreCamera->yaw(Ogre::Degree(-90));
   this->dataPtr->ogreCamera->roll(Ogre::Degree(-90));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setAutoAspectRatio(true);
 }
 
@@ -429,8 +433,11 @@ void OgreGpuRays::ConfigureCameras()
   this->dataPtr->ogreCamera->setNearClipDistance(this->NearClipPlane());
   this->dataPtr->ogreCamera->setFarClipDistance(this->FarClipPlane());
   this->dataPtr->ogreCamera->setRenderingDistance(this->FarClipPlane());
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->yaw(Ogre::Radian(this->HorzHalfAngle()));
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 /////////////////////////////////////////////////////////
 void OgreGpuRays::CreateGpuRaysTextures()
@@ -592,6 +599,9 @@ void OgreGpuRays::UpdateRenderTarget(Ogre::RenderTarget *_target,
   autoParamDataSource.setCurrentCamera(_cam, true);
 
   renderSys->setLightingEnabled(false);
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   renderSys->_setFog(Ogre::FOG_NONE);
 
   // Seed the GL fixed-function view/projection state. notifyRenderSingleObject
@@ -599,6 +609,7 @@ void OgreGpuRays::UpdateRenderTarget(Ogre::RenderTarget *_target,
   // view*world under OGRE 1.12.
   renderSys->_setProjectionMatrix(_cam->getProjectionMatrixRS());
   renderSys->_setViewMatrix(_cam->getViewMatrix(true));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   pass->_updateAutoParams(&autoParamDataSource, 1);
 
@@ -792,11 +803,14 @@ void OgreGpuRays::CreateOrthoCam()
   this->dataPtr->pitchNodeOrtho->attachObject(this->dataPtr->orthoCam);
 
   // Use X/Y as horizon, Z up
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->orthoCam->pitch(Ogre::Degree(90));
 
   // Don't yaw along variable axis, causes leaning
   this->dataPtr->orthoCam->setFixedYawAxis(true, Ogre::Vector3::UNIT_Z);
   this->dataPtr->orthoCam->setDirection(1, 0, 0);
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
   this->dataPtr->orthoCam->setAutoAspectRatio(true);
 
   if (this->dataPtr->orthoCam)
@@ -1090,8 +1104,12 @@ void OgreGpuRays::notifyRenderSingleObject(Ogre::Renderable *_rend,
   }
   Ogre::Matrix4 xform[OGRE_MAX_NUM_BONES];
   _rend->getWorldTransforms(xform);
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   renderSys->_setWorldMatrix(xform[0]);
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 //////////////////////////////////////////////////
 common::ConnectionPtr OgreGpuRays::ConnectNewGpuRaysFrame(

@@ -1011,7 +1011,7 @@ void OgreHeightmap::CreateMaterial()
         this->dataPtr->materialName);
     if (this->dataPtr->splitTerrain)
       terrainMaterial->setGridSize(this->dataPtr->numTerrainSubdivisions);
-    terrainMaterialGenerator.bind(terrainMaterial);
+    terrainMaterialGenerator.reset(terrainMaterial);
     this->dataPtr->terrainGlobals->setDefaultMaterialGenerator(
         terrainMaterialGenerator);
   }
@@ -2752,7 +2752,7 @@ Ogre::MaterialPtr TerrainMaterial::Profile::generate(
 
   Ogre::MaterialPtr mat =
       Ogre::MaterialManager::getSingleton().getByName(matName);
-  if (!mat.isNull())
+  if (mat)
       Ogre::MaterialManager::getSingleton().remove(matName);
 
   TerrainMaterial *parent =

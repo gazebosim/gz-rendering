@@ -199,7 +199,7 @@ Ogre::Technique *OgreThermalCameraMaterialSwitcher::handleSchemeNotFound(
   OgreVisualPtr ogreVisual;
   Ogre::Any userAny =
       subEntity->getParent()->getUserObjectBindings().getUserAny();
-  if (!userAny.isEmpty() && userAny.getType() == typeid(unsigned int))
+  if (userAny.has_value() && userAny.type() == typeid(unsigned int))
   {
     VisualPtr result;
     try
@@ -250,7 +250,7 @@ Ogre::Technique *OgreThermalCameraMaterialSwitcher::handleSchemeNotFound(
           this->customParamIdx,
           Ogre::Vector4(color, 0.0, 0.0, 1.0));
 
-      return this->heatSourceMaterial->getSupportedTechnique(0);
+      return this->heatSourceMaterial->getSupportedTechniques()[0];
     }
   }
 
@@ -258,7 +258,7 @@ Ogre::Technique *OgreThermalCameraMaterialSwitcher::handleSchemeNotFound(
       this->customParamIdx,
       Ogre::Vector4(0.0, 0.0, 0.0, 1.0));
 
-  return this->heatSourceMaterial->getSupportedTechnique(0);
+  return this->heatSourceMaterial->getSupportedTechniques()[0];
 }
 
 //////////////////////////////////////////////////
@@ -299,7 +299,7 @@ void OgreThermalCamera::Destroy()
     Ogre::MaterialPtr nullMaterial;
     this->dataPtr->thermalInstance->getTechnique()
       ->getOutputTargetPass()
-      ->getPass(0)
+      ->getPasses()[0]
       ->setMaterial(nullMaterial);
   }
 
@@ -318,11 +318,11 @@ void OgreThermalCamera::Destroy()
     this->dataPtr->ogreHeatSourceTexture = nullptr;
   }
 
-  if (!this->dataPtr->thermalMaterial.isNull())
+  if (this->dataPtr->thermalMaterial)
   {
     Ogre::MaterialManager::getSingleton().remove(
       this->dataPtr->thermalMaterial->getHandle());
-    this->dataPtr->thermalMaterial.setNull();
+    this->dataPtr->thermalMaterial.reset();
   }
 
   this->dataPtr->thermalMaterialSwitcher.reset();
@@ -465,7 +465,7 @@ void OgreThermalCamera::CreateThermalTexture()
       Ogre::CompositorManager::getSingleton().addCompositor(
       this->ogreCamera->getViewport(), "ThermalCamera");
   this->dataPtr->thermalInstance->getTechnique()->getOutputTargetPass()->
-      getPass(0)->setMaterial(this->dataPtr->thermalMaterial);
+      getPasses()[0]->setMaterial(this->dataPtr->thermalMaterial);
   this->dataPtr->thermalInstance->setEnabled(true);
 
   if (!this->dataPtr->ogreHeatSourceTexture)
@@ -568,7 +568,7 @@ void OgreThermalCamera::PostRender()
       this->dataPtr->ogreThermalTexture->getBuffer()->getRenderTarget();
   Ogre::PixelBox ogrePixelBox(width, height, 1,
       OgreConversions::Convert(format), this->dataPtr->thermalBuffer);
-  rt->copyContentsToMemory(ogrePixelBox);
+  rt->copyContentsToMemory(ogrePixelBox, ogrePixelBox);
 
   // fill thermal data
   memcpy(this->dataPtr->thermalImage, this->dataPtr->thermalBuffer,

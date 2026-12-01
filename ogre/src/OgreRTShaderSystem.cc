@@ -568,7 +568,7 @@ void OgreRTShaderSystem::RemoveShadows(OgreScenePtr _scene)
         _scene->Name() +
         Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
 
-  schemeRenderState->removeTemplateSubRenderState(
+  schemeRenderState->removeSubRenderState(
       this->dataPtr->shadowRenderState);
 
   this->dataPtr->shaderGenerator->invalidateScheme(_scene->Name() +

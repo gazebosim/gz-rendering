@@ -266,8 +266,8 @@ VisualPtr OgreCamera::VisualAt(const math::Vector2i
 
   if (entity)
   {
-    if (!entity->getUserObjectBindings().getUserAny().isEmpty() &&
-        entity->getUserObjectBindings().getUserAny().getType() ==
+    if (entity->getUserObjectBindings().getUserAny().has_value() &&
+        entity->getUserObjectBindings().getUserAny().type() ==
         typeid(unsigned int))
     {
       try

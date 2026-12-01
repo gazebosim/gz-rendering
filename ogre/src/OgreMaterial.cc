@@ -80,7 +80,7 @@ void OgreMaterial::Destroy()
     // references RGM has one (this one) and RM has 2 (by name and by handle)
     // and MeshManager keep another one int the template
     Ogre::Resource* res = i->second.get();
-    if (i->second.useCount() == 4)
+    if (i->second.use_count() == 4)
     {
       if (this->textureName == res->getName() &&
         res->getName().find(
@@ -89,7 +89,7 @@ void OgreMaterial::Destroy()
         OgreScenePtr s = std::dynamic_pointer_cast<OgreScene>(this->Scene());
         s->ClearMaterialsCache(this->textureName);
         this->Scene()->UnregisterMaterial(materialName);
-        if (i->second.useCount() == 3)
+        if (i->second.use_count() == 3)
         {
           textureManager.remove(res->getHandle());
         }
@@ -510,7 +510,7 @@ void OgreMaterial::UpdateShaderParams(ConstShaderParamsPtr _params,
       // cube maps
       else if (type == ShaderParam::ParamType::PARAM_TEXTURE_CUBE)
       {
-        texUnit->setCubicTextureName(texturePath, true);
+        texUnit->setTextureName(texturePath, Ogre::TEX_TYPE_CUBE_MAP);
         // must apply this check for Metal rendering to work
         // (i.e. not segfault). See the discussion in:
         // https://github.com/gazebosim/gz-rendering/pull/541

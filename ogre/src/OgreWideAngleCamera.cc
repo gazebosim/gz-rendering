@@ -246,8 +246,7 @@ void OgreWideAngleCamera::Destroy()
 
   // compMat is retrieved (not created) by getByName - do not remove it
   // from the MaterialManager as it's owned by the resource system.
-  if (!this->dataPtr->compMat.isNull())
-    this->dataPtr->compMat.setNull();
+  this->dataPtr->compMat.reset();
 
   this->DestroyRenderTexture();
   BaseWideAngleCamera::Destroy();
@@ -498,7 +497,7 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
           Ogre::TU_RENDERTARGET,
           0,
           false,
-          fsaa).getPointer();
+          fsaa).get();
 
   for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
   {
@@ -605,7 +604,7 @@ bool OgreWideAngleCamera::CopyToBuffer(const PixelBuffer &_dst) const
 
   Ogre::RenderTarget *rt =
     this->dataPtr->ogreRenderTexture->getBuffer()->getRenderTarget();
-  rt->copyContentsToMemory(ogrePixelBox);
+  rt->copyContentsToMemory(ogrePixelBox, ogrePixelBox);
   return true;
 }
 
@@ -614,7 +613,7 @@ void OgreWideAngleCamera::notifyMaterialRender(Ogre::uint32 /*_pass_id*/,
                                            Ogre::MaterialPtr &_material)
 {
   GZ_PROFILE("OgreWideAngleCamera::notifyMaterialRender");
-  if (_material.isNull())
+  if (!_material)
     return;
 
   Ogre::Technique *pTechnique = _material->getBestTechnique();
@@ -823,7 +822,7 @@ void OgreWideAngleCamera::PostRender()
       this->dataPtr->ogreRenderTexture->getBuffer()->getRenderTarget();
   Ogre::PixelBox ogrePixelBox(width, height, 1,
       OgreConversions::Convert(format), this->dataPtr->imageBuffer);
-  rt->copyContentsToMemory(ogrePixelBox);
+  rt->copyContentsToMemory(ogrePixelBox, ogrePixelBox);
 
   // fill image data
   memcpy(this->dataPtr->wideAngleImage, this->dataPtr->imageBuffer,

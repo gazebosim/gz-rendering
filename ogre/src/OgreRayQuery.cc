@@ -150,7 +150,7 @@ RayQueryResult OgreRayQuery::ClosestPoint(bool /*_forceSceneUpdate*/) // NOLINT
     if (iter->movable && iter->movable->getVisible())
     {
       auto userAny = iter->movable->getUserObjectBindings().getUserAny();
-      if (!userAny.isEmpty() && userAny.getType() == typeid(unsigned int) &&
+      if (userAny.has_value() && userAny.type() == typeid(unsigned int) &&
           iter->movable->getMovableType() == "Entity")
       {
         Ogre::Entity *ogreEntity = static_cast<Ogre::Entity*>(iter->movable);

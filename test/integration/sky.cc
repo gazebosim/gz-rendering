@@ -22,10 +22,13 @@
 #include <gz/common/Image.hh>
 
 #include "gz/rendering/Camera.hh"
+#include "gz/rendering/DepthCamera.hh"
 #include "gz/rendering/Image.hh"
 #include "gz/rendering/Material.hh"
 #include "gz/rendering/PixelFormat.hh"
 #include "gz/rendering/Scene.hh"
+#include "gz/rendering/SegmentationCamera.hh"
+#include "gz/rendering/ThermalCamera.hh"
 #include "gz/rendering/Visual.hh"
 #include "gz/rendering/WideAngleCamera.hh"
 
@@ -755,5 +758,113 @@ TEST_F(SkyTest, SecondSceneUnaffected)
   EXPECT_TRUE(SameImage(mirrorBefore, Capture(mirror2)));
 
   engine->DestroyScene(scene2);
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, SensorsUnaffected)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+
+  // white matte plane with a box on it
+  VisualPtr plane = AddPlane(scene, 0, Matte(scene));
+  plane->SetLocalScale(4, 4, 1);
+  plane->SetUserData("label", 2);
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalScale(0.5, 0.5, 0.5);
+  box->SetLocalPosition(0, 0, 0.25);
+  box->SetMaterial(Matte(scene), false);
+  box->SetUserData("label", 1);
+  box->SetUserData("temperature", 310.0f);
+  scene->RootVisual()->AddChild(box);
+
+  // all cameras 2 m above the box, looking down
+  auto lookDown = [&](CameraPtr _camera)
+  {
+    _camera->SetImageWidth(64);
+    _camera->SetImageHeight(64);
+    // the segmentation camera renders nothing without these two
+    _camera->SetAspectRatio(1.0);
+    _camera->SetHFOV(GZ_PI / 2);
+    _camera->SetNearClipPlane(0.1);
+    _camera->SetFarClipPlane(10.0);
+    _camera->SetLocalPosition(0, 0, 2);
+    _camera->SetLocalRotation(math::Quaterniond(0, GZ_PI/2.0, 0));
+    scene->RootVisual()->AddChild(_camera);
+  };
+
+  DepthCameraPtr depth = scene->CreateDepthCamera();
+  ASSERT_NE(nullptr, depth);
+  lookDown(depth);
+  depth->CreateDepthTexture();
+  std::vector<float> depthData;
+  auto depthConn = depth->ConnectNewDepthFrame(
+      [&](const float *_data, unsigned int _w, unsigned int _h,
+          unsigned int, const std::string &)
+      {
+        depthData.assign(_data, _data + _w * _h);
+      });
+
+  SegmentationCameraPtr seg = scene->CreateSegmentationCamera();
+  ASSERT_NE(nullptr, seg);
+  seg->SetSegmentationType(SegmentationType::ST_SEMANTIC);
+  seg->EnableColoredMap(false);
+  seg->SetBackgroundLabel(23);
+  lookDown(seg);
+  std::vector<uint8_t> segData;
+  auto segConn = seg->ConnectNewSegmentationFrame(
+      [&](const uint8_t *_data, unsigned int _w, unsigned int _h,
+          unsigned int _channels, const std::string &)
+      {
+        segData.assign(_data, _data + _w * _h * _channels);
+      });
+
+  ThermalCameraPtr thermal = scene->CreateThermalCamera();
+  ASSERT_NE(nullptr, thermal);
+  thermal->SetAmbientTemperature(296.0f);
+  thermal->SetAmbientTemperatureRange(4.0f);
+  thermal->SetLinearResolution(0.01f);
+  lookDown(thermal);
+  std::vector<uint16_t> thermalData;
+  auto thermalConn = thermal->ConnectNewThermalFrame(
+      [&](const uint16_t *_data, unsigned int _w, unsigned int _h,
+          unsigned int, const std::string &)
+      {
+        thermalData.assign(_data, _data + _w * _h);
+      });
+
+  auto capture = [&]()
+  {
+    depth->Update();
+    seg->Update();
+    thermal->Update();
+  };
+
+  capture();
+  std::vector<float> depthBefore = depthData;
+  std::vector<uint8_t> segBefore = segData;
+  std::vector<uint16_t> thermalBefore = thermalData;
+  ASSERT_EQ(64u * 64u, depthBefore.size());
+  ASSERT_FALSE(segBefore.empty());
+  ASSERT_EQ(64u * 64u, thermalBefore.size());
+  // the box is in view of every camera
+  EXPECT_LT(depthBefore[32 * 64 + 32], 2.0f);
+  EXPECT_EQ(1, segBefore[(32 * 64 + 32) * 3]);
+  EXPECT_NEAR(310.0, thermalBefore[32 * 64 + 32] * 0.01, 1.0);
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  capture();
+
+  // byte for byte: depth may hold inf, which memcmp compares exactly
+  EXPECT_EQ(0, std::memcmp(depthBefore.data(), depthData.data(),
+      depthData.size() * sizeof(float)));
+  EXPECT_EQ(segBefore, segData);
+  EXPECT_EQ(thermalBefore, thermalData);
+
   engine->DestroyScene(scene);
 }

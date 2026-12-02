@@ -32,6 +32,8 @@
 #endif
 #endif
 
+#include <gz/math/Helpers.hh>
+
 #include "gz/rendering/CameraLens.hh"
 
 #include "gz/rendering/ogre/OgreWideAngleCamera.hh"
@@ -162,6 +164,25 @@ void OgreWideAngleCamera::PreRender()
   BaseCamera::PreRender();
   if (!this->dataPtr->ogreRenderTexture)
     this->CreateWideAngleTexture();
+
+  const Ogre::Real nearPlane = static_cast<Ogre::Real>(this->NearClipPlane());
+  const Ogre::Real farPlane = static_cast<Ogre::Real>(this->FarClipPlane());
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      if (!math::equal(this->dataPtr->envCameras[i]->getNearClipDistance(),
+          nearPlane))
+      {
+        this->dataPtr->envCameras[i]->setNearClipDistance(nearPlane);
+      }
+      if (!math::equal(this->dataPtr->envCameras[i]->getFarClipDistance(),
+          farPlane))
+      {
+        this->dataPtr->envCameras[i]->setFarClipDistance(farPlane);
+      }
+    }
+  }
 
   this->UpdateRenderPassChain();
 

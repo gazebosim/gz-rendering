@@ -24,6 +24,7 @@
 #include "gz/rendering/ogre2/Ogre2Scene.hh"
 
 #include "gz/common/Util.hh"
+#include <gz/math/Helpers.hh>
 
 #include <vector>
 
@@ -235,6 +236,24 @@ void Ogre2WideAngleCamera::DestroyRenderTexture()
 void Ogre2WideAngleCamera::PreRender()
 {
   BaseCamera::PreRender();
+
+  if (this->dataPtr->ogreCamera)
+  {
+    const Ogre::Real nearPlane =
+        static_cast<Ogre::Real>(this->NearClipPlane());
+    const Ogre::Real farPlane =
+        static_cast<Ogre::Real>(this->FarClipPlane());
+    if (!math::equal(this->dataPtr->ogreCamera->getNearClipDistance(),
+        nearPlane))
+    {
+      this->dataPtr->ogreCamera->setNearClipDistance(nearPlane);
+    }
+    if (!math::equal(this->dataPtr->ogreCamera->getFarClipDistance(),
+        farPlane))
+    {
+      this->dataPtr->ogreCamera->setFarClipDistance(farPlane);
+    }
+  }
 
   if (this->dataPtr->backgroundMaterialDirty)
   {

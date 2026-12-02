@@ -1306,8 +1306,10 @@ namespace gz
       /// mipmap chain also lights the materials of the scene (diffuse and
       /// specular), see SetSkyLightScale. A cubemap with a single mipmap
       /// level is shown as background only.
-      /// \param[in] _texture Path or resource name of a cubemap texture,
-      /// typically a .dds file. An empty string restores the default sky.
+      /// \param[in] _texture Path of a cubemap file holding the six faces,
+      /// typically a .dds file. A file the engine can't load as a cubemap is
+      /// refused with an error and the default sky is used. An empty string
+      /// restores the default sky.
       public: virtual void SetSkyCubemap(const std::string &_texture) = 0;
 
       /// \brief Get the cubemap texture of the sky.

@@ -29,6 +29,10 @@
   #include <GL/gl.h>
 #endif
 
+#include <fstream>
+#include <memory>
+#include <string>
+
 #include <gz/common/Console.hh>
 #include <gz/common/Filesystem.hh>
 #include <gz/common/Profiler.hh>
@@ -81,7 +85,9 @@
 #include <Compositor/Pass/PassClear/OgreCompositorPassClearDef.h>
 #include <Compositor/Pass/PassQuad/OgreCompositorPassQuadDef.h>
 #include <Compositor/Pass/PassScene/OgreCompositorPassSceneDef.h>
+#include <OgreDataStream.h>
 #include <OgreDepthBuffer.h>
+#include <OgreImage2.h>
 #include <OgreMatrix4.h>
 #include <OgrePlatformInformation.h>
 #include <OgreRoot.h>
@@ -114,6 +120,9 @@ class gz::rendering::Ogre2ScenePrivate
 
   /// \brief Last sky cubemap warned about for having no mipmaps.
   public: std::string skyNoMipWarned;
+
+  /// \brief Last sky cubemap file refused (see SkyTextureName).
+  public: std::string skyRefused;
 
   /// \brief Max shadow texture size
   public: unsigned int maxTexSize = 16384u;
@@ -153,22 +162,71 @@ using namespace rendering;
 
 namespace
 {
-/// \brief Ogre resource name of a sky cubemap. Ogre loads the sky
-/// background by resource name, so the directory of a cubemap file is
-/// added as a resource location and the file name is returned.
-// ponytail: two cubemaps with the same file name in different directories
-// share one Ogre resource name; key on the full path if that ever matters.
-std::string SkyResourceName(const std::string &_texture)
+/// \brief Ogre name of the engine's default sky texture, found through the
+/// resource search paths set up in Ogre2RenderEngine.cc.
+const char kDefaultSky[] = "skybox.dds";
+
+/// \brief Load a sky cubemap file as an Ogre texture.
+/// The texture is named after the file's full path, so files of the same
+/// name in different directories (or named like the default sky) stay apart.
+/// Ogre aborts the program on a file it can't load as a cubemap, so the file
+/// is loaded here first, where that is an exception, and refused: an error
+/// is printed once (_refused keeps the last refused path).
+/// \param[in] _file Path of the cubemap file, may be empty.
+/// \param[in,out] _refused Last refused path.
+/// \return Ogre texture name, or empty for an empty or refused file.
+std::string SkyTextureName(const std::string &_file, std::string &_refused)
 {
-  if (_texture.empty())
-    return "skybox.dds";
-  if (!common::isFile(_texture))
-    return _texture;
-  std::string dir = common::parentPath(_texture);
-  auto &rgm = Ogre::ResourceGroupManager::getSingleton();
-  if (!rgm.resourceLocationExists(dir, "General"))
-    rgm.addResourceLocation(dir, "FileSystem", "General");
-  return common::basename(_texture);
+  if (_file.empty())
+    return "";
+  std::string path = common::absPath(_file);
+  std::string name = "gz_sky:" + path;
+  Ogre::TextureGpuManager *textureMgr = Ogre2RenderEngine::Instance()->
+      OgreRoot()->getRenderSystem()->getTextureGpuManager();
+  if (textureMgr->findTextureNoThrow(name))
+    return name;
+  if (_refused == path)
+    return "";
+
+  auto image = std::make_unique<Ogre::Image2>();
+  std::string error;
+  std::ifstream file(path, std::ios::binary);
+  if (!file)
+  {
+    error = "the file can't be read";
+  }
+  else
+  {
+    try
+    {
+      Ogre::DataStreamPtr stream(
+          OGRE_NEW Ogre::FileStreamDataStream(&file, false));
+      image->load(stream);
+      if (image->getTextureType() != Ogre::TextureTypes::TypeCube)
+        error = "it is not a cubemap";
+      else if (!textureMgr->checkSupport(image->getPixelFormat(),
+          Ogre::TextureTypes::TypeCube, 0u))
+        error = "its pixel format is not supported";
+    }
+    catch (const Ogre::Exception &_e)
+    {
+      error = _e.getDescription();
+    }
+  }
+  if (!error.empty())
+  {
+    gzerr << "Unable to use [" << _file << "] as the sky cubemap: " << error
+          << ". Using the default sky." << std::endl;
+    _refused = path;
+    return "";
+  }
+
+  Ogre::TextureGpu *texture = textureMgr->createTexture(name,
+      Ogre::GpuPageOutStrategy::Discard, 0u, Ogre::TextureTypes::TypeCube);
+  texture->scheduleTransitionTo(Ogre::GpuResidency::Resident,
+      image.release(), true);
+  texture->waitForData();
+  return name;
 }
 }  // namespace
 
@@ -1625,9 +1683,10 @@ void Ogre2Scene::SetSkyEnabled(bool _enabled)
     skyboxMat = this->Material(skyboxMatName);
     if (!skyboxMat)
       skyboxMat = this->CreateMaterial(skyboxMatName);
-    // The default skybox.dds is found through the resource search paths
-    // set up in Ogre2RenderEngine.cc
-    std::string skyboxEnvMap = SkyResourceName(this->skyCubemap);
+    std::string skyboxEnvMap =
+        SkyTextureName(this->skyCubemap, this->dataPtr->skyRefused);
+    if (skyboxEnvMap.empty())
+      skyboxEnvMap = kDefaultSky;
     if (skyboxMat->EnvironmentMap() != skyboxEnvMap)
       skyboxMat->SetEnvironmentMap(skyboxEnvMap, nullptr);
   }
@@ -1672,17 +1731,13 @@ void Ogre2Scene::UpdateSkyLighting()
   // normal for the diffuse part (EnvFeatures_DiffuseGiFromReflectionProbe,
   // on by default). Both need a mipmap chain.
   std::string map;
-  if (this->dataPtr->skyEnabled && !this->skyCubemap.empty())
+  std::string name = this->dataPtr->skyEnabled ?
+      SkyTextureName(this->skyCubemap, this->dataPtr->skyRefused) : "";
+  if (!name.empty())
   {
-    std::string name = SkyResourceName(this->skyCubemap);
     Ogre::TextureGpuManager *textureMgr = Ogre2RenderEngine::Instance()->
         OgreRoot()->getRenderSystem()->getTextureGpuManager();
-    Ogre::TextureGpu *texture = textureMgr->createOrRetrieveTexture(
-        name, Ogre::GpuPageOutStrategy::Discard, 0u,
-        Ogre::TextureTypes::TypeCube,
-        Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-    texture->scheduleTransitionTo(Ogre::GpuResidency::Resident);
-    texture->waitForData();
+    Ogre::TextureGpu *texture = textureMgr->findTextureNoThrow(name);
     if (texture->getNumMipmaps() > 1u)
     {
       map = name;

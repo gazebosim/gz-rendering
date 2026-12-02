@@ -43,6 +43,7 @@
 #include <gz/common/Filesystem.hh>
 #include <gz/common/Material.hh>
 #include <gz/common/Pbr.hh>
+#include <gz/common/TempDirectory.hh>
 
 using namespace gz;
 using namespace rendering;
@@ -621,6 +622,86 @@ TEST_F(SkyTest, NoMipsBackgroundOnly)
   EXPECT_GE(NearFace(MeanColor(Capture(up)), 8/255.0), 0);
   // ... but lights nothing
   EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, BadCubemapUsesDefaultSky)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+  CameraPtr up = UpCamera(scene);
+  up->SetLocalPosition(0, 10, 1);
+
+  scene->SetSkyEnabled(true);
+  Image bare = Capture(up);
+
+  // a missing file, a 2D texture, an image format that holds no cubemap and
+  // a DDS format the engine can't load: the default sky, lighting nothing
+  std::string textures = common::joinPaths(std::string(PROJECT_SOURCE_PATH),
+      "test", "media", "materials", "textures");
+  for (const std::string &bad : {
+      common::joinPaths(textures, "no_such_sky.dds"),
+      common::joinPaths(textures, "sky_test_2d.dds"),
+      common::joinPaths(textures, "texture.png"),
+      common::joinPaths(textures, "sky_test_cube_rgb9e5.dds")})
+  {
+    scene->SetSkyCubemap(bad);
+    EXPECT_EQ(bad, scene->SkyCubemap());
+    EXPECT_TRUE(SameImage(bare, Capture(up))) << bad;
+    EXPECT_EQ(0.0, Sum(PlaneColor(camera))) << bad;
+  }
+
+  // a good cubemap still works after them (mip 0 is red)
+  scene->SetSkyCubemap(TestCubeMips());
+  EXPECT_EQ(1, Hue(MeanColor(Capture(up))));
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, CubemapsKeyedByPath)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  // two cubemaps with one file name in different directories, and one named
+  // like the engine's default sky
+  common::TempDirectory tmp("sky", "gz_rendering_test", true);
+  ASSERT_TRUE(tmp.Valid());
+  for (const std::string dir : {"a", "b", "c"})
+    ASSERT_TRUE(common::createDirectories(common::joinPaths(tmp.Path(), dir)));
+  std::string a = common::joinPaths(tmp.Path(), "a", "sky.dds");
+  std::string b = common::joinPaths(tmp.Path(), "b", "sky.dds");
+  std::string c = common::joinPaths(tmp.Path(), "c", "skybox.dds");
+  ASSERT_TRUE(common::copyFile(TestCubeMips(), a));
+  ASSERT_TRUE(common::copyFile(TestCube(), b));
+  ASSERT_TRUE(common::copyFile(TestCubeMips(), c));
+
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.3, 0.3, 0.3);
+  scene->SetSkyEnabled(true);
+  int defaultHue = UpHue(scene);
+  scene->SetSkyCubemap(TestCube());
+  int cubeHue = UpHue(scene);
+  // the mips cubemap shows red (1) as background: tell the three apart
+  ASSERT_NE(1, defaultHue);
+  ASSERT_NE(1, cubeHue);
+
+  scene->SetSkyCubemap(a);
+  EXPECT_EQ(1, UpHue(scene));
+  scene->SetSkyCubemap(b);
+  EXPECT_EQ(cubeHue, UpHue(scene));
+  // the default sky is loaded: a file of that name is still another sky
+  scene->SetSkyCubemap(c);
+  EXPECT_EQ(1, UpHue(scene));
+  scene->SetSkyCubemap("");
+  EXPECT_EQ(defaultHue, UpHue(scene));
 
   engine->DestroyScene(scene);
 }

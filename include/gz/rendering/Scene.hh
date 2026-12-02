@@ -1315,6 +1315,18 @@ namespace gz
       /// the default sky is used.
       public: virtual std::string SkyCubemap() const = 0;
 
+      /// \brief Set how strongly the sky cubemap lights the materials of the
+      /// scene. It scales both the diffuse and the specular light that comes
+      /// from the sky, and has no effect while the sky doesn't light
+      /// materials (see SetSkyCubemap). Ambient light is not affected.
+      /// \param[in] _scale Scale factor: 0 turns the sky light off, 1 (the
+      /// default) uses the cubemap values as they are.
+      public: virtual void SetSkyLightScale(double _scale) = 0;
+
+      /// \brief Get how strongly the sky cubemap lights the materials.
+      /// \return Scale factor given to SetSkyLightScale, 1 by default.
+      public: virtual double SkyLightScale() const = 0;
+
       /// \brief Set the shadow texture size for the given light type.
       /// \param _lightType Light type that creates the shadow
       /// \param _textureSize Shadow texture size

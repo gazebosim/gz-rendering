@@ -216,8 +216,11 @@ math::Color Ogre2Scene::AmbientLight() const
   // This method considers that the ambient upper hemisphere and
   // the lower hemisphere light configurations are the same. For
   // more info check Ogre2Scene::SetAmbientLight documentation.
+  // Ogre keeps the envmap scale in the alpha channel, see SetAmbientLight
+  // and SetSkyLightScale. The ambient light alpha isn't used, so it's 1.
   Ogre::ColourValue ogreColor =
     this->ogreSceneManager->getAmbientLightUpperHemisphere();
+  ogreColor.a = 1.0f;
   return Ogre2Conversions::Convert(ogreColor);
 }
 
@@ -236,9 +239,23 @@ void Ogre2Scene::SetAmbientLight(const math::Color &_color)
   // _manager.html#a56cd9aa2c4dee4eec9eb07ce1372fb52
   // It's preferred to set the hemisphereDir arg to the up axis,
   // which in our case would be Ogre::Vector3::UNIT_Z
+  //
+  // The envmap scale multiplies the light that materials get from their
+  // reflection map. Only the sky's scale is applied here, and only while the
+  // sky lights materials, so materials with their own environment map keep
+  // the default scale otherwise.
   Ogre::ColourValue ogreColor = Ogre2Conversions::Convert(_color);
+  float envmapScale = this->dataPtr->skyReflectionMap.empty() ?
+      1.0f : static_cast<float>(this->skyLightScale);
   this->ogreSceneManager->setAmbientLight(ogreColor, ogreColor,
-      Ogre::Vector3::UNIT_Z);
+      Ogre::Vector3::UNIT_Z, envmapScale);
+}
+
+//////////////////////////////////////////////////
+void Ogre2Scene::SetSkyLightScale(double _scale)
+{
+  BaseScene::SetSkyLightScale(_scale);
+  this->SetAmbientLight(this->AmbientLight());
 }
 
 
@@ -1681,6 +1698,7 @@ void Ogre2Scene::UpdateSkyLighting()
   if (map == this->dataPtr->skyReflectionMap)
     return;
   this->dataPtr->skyReflectionMap = map;
+  this->SetAmbientLight(this->AmbientLight());
   for (unsigned int i = 0; i < this->materials->Size(); ++i)
   {
     auto material = std::dynamic_pointer_cast<Ogre2Material>(

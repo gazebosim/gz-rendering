@@ -106,6 +106,9 @@ namespace gz
       public: virtual void SetSkyCubemap(const std::string &_texture)
               override;
 
+      // Documentation inherited
+      public: virtual void SetSkyLightScale(double _scale) override;
+
       /// \brief Ogre texture name of the sky cubemap that lights the
       /// materials of this scene. It is set while the sky is enabled with a
       /// cubemap that has a mipmap chain, and empty otherwise.

@@ -651,6 +651,12 @@ namespace gz
       public: virtual std::string SkyCubemap() const override;
 
       // Documentation inherited.
+      public: virtual void SetSkyLightScale(double _scale) override;
+
+      // Documentation inherited.
+      public: virtual double SkyLightScale() const override;
+
+      // Documentation inherited.
       public: virtual bool SetShadowTextureSize(LightType _lightType,
                   unsigned int _textureSize) override;
 
@@ -1012,6 +1018,9 @@ namespace gz
 
       /// \brief Cubemap texture of the sky, empty for the default sky.
       protected: std::string skyCubemap;
+
+      /// \brief Scale of the light that the sky cubemap gives to materials.
+      protected: double skyLightScale = 1.0;
 
       private: unsigned int nextObjectId;
 

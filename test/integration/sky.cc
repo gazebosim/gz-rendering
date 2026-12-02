@@ -198,9 +198,9 @@ math::Color PlaneColor(CameraPtr _camera)
 
 /// \brief Scene with no lights and no ambient light, so only the sky can
 /// light its materials.
-ScenePtr DarkScene(RenderEngine *_engine)
+ScenePtr DarkScene(RenderEngine *_engine, const std::string &_name = "scene")
 {
-  ScenePtr scene = _engine->CreateScene("scene");
+  ScenePtr scene = _engine->CreateScene(_name);
   scene->SetAmbientLight(0.0, 0.0, 0.0);
   scene->SetBackgroundColor(0.0, 0.0, 0.0);
   return scene;
@@ -632,5 +632,128 @@ TEST_F(SkyTest, ToggleKeepsCubemap)
   EXPECT_EQ(lit, PlaneColor(camera));
   EXPECT_EQ(kTestCube, scene->SkyCubemap());
 
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, SkyLightScale)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+  EXPECT_DOUBLE_EQ(1.0, scene->SkyLightScale());
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  double litSum = Sum(PlaneColor(camera));
+  EXPECT_GT(litSum, 30/255.0);
+
+  scene->SetSkyLightScale(0.0);
+  EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+
+  scene->SetSkyLightScale(2.0);
+  EXPECT_DOUBLE_EQ(2.0, scene->SkyLightScale());
+  EXPECT_GT(Sum(PlaneColor(camera)), litSum);
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, ScaleIgnoredWithoutSkyLight)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  MaterialPtr mirror = scene->CreateMaterial();
+  mirror->SetRoughness(0.0);
+  mirror->SetMetalness(1.0);
+  mirror->SetEnvironmentMap(common::joinPaths(
+      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
+      "textures", "skybox.dds"));
+  AddPlane(scene, 0, mirror);
+  CameraPtr camera = CameraAbove(scene, 0);
+
+  // bare sky: the scale doesn't touch the mirror's own map
+  scene->SetSkyEnabled(true);
+  Image before = Capture(camera);
+  scene->SetSkyLightScale(2.0);
+  EXPECT_TRUE(SameImage(before, Capture(camera)));
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, AmbientAfterSky)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  // sky first, ambient last
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  scene->SetSkyLightScale(0.5);
+  scene->SetAmbientLight(0.2, 0.2, 0.2);
+  EXPECT_EQ(math::Color(0.2f, 0.2f, 0.2f, 1.0f), scene->AmbientLight());
+  EXPECT_DOUBLE_EQ(0.5, scene->SkyLightScale());
+
+  // ambient first, sky last, in a second scene
+  ScenePtr scene2 = DarkScene(engine, "scene2");
+  ASSERT_NE(nullptr, scene2);
+  AddPlane(scene2, 0, Matte(scene2));
+  CameraPtr camera2 = CameraAbove(scene2, 0);
+  scene2->SetAmbientLight(0.2, 0.2, 0.2);
+  scene2->SetSkyLightScale(0.5);
+  scene2->SetSkyCubemap(kTestCube);
+  scene2->SetSkyEnabled(true);
+  EXPECT_EQ(math::Color(0.2f, 0.2f, 0.2f, 1.0f), scene2->AmbientLight());
+
+  EXPECT_TRUE(SameImage(Capture(camera), Capture(camera2)));
+
+  engine->DestroyScene(scene2);
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, SecondSceneUnaffected)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraAbove(scene, 0);
+
+  // second scene: a matte plane and a mirror with its own map
+  ScenePtr scene2 = DarkScene(engine, "scene2");
+  ASSERT_NE(nullptr, scene2);
+  scene2->SetAmbientLight(0.3, 0.3, 0.3);
+  AddPlane(scene2, 0, Matte(scene2));
+  MaterialPtr mirror = scene2->CreateMaterial();
+  mirror->SetRoughness(0.0);
+  mirror->SetMetalness(1.0);
+  mirror->SetEnvironmentMap(common::joinPaths(
+      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
+      "textures", "skybox.dds"));
+  AddPlane(scene2, 2, mirror);
+  CameraPtr matte2 = CameraAbove(scene2, 0);
+  CameraPtr mirror2 = CameraAbove(scene2, 2);
+  Image matteBefore = Capture(matte2);
+  Image mirrorBefore = Capture(mirror2);
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  scene->SetSkyLightScale(2.0);
+
+  EXPECT_TRUE(SameImage(matteBefore, Capture(matte2)));
+  EXPECT_TRUE(SameImage(mirrorBefore, Capture(mirror2)));
+
+  engine->DestroyScene(scene2);
   engine->DestroyScene(scene);
 }

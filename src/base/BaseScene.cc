@@ -1520,6 +1520,19 @@ std::string BaseScene::SkyCubemap() const
 }
 
 //////////////////////////////////////////////////
+void BaseScene::SetSkyLightScale(double _scale)
+{
+  // Stored only. Engines whose sky lights materials override this.
+  this->skyLightScale = _scale;
+}
+
+//////////////////////////////////////////////////
+double BaseScene::SkyLightScale() const
+{
+  return this->skyLightScale;
+}
+
+//////////////////////////////////////////////////
 bool BaseScene::SetShadowTextureSize(LightType _lightType,
     unsigned int _textureSize)
 {

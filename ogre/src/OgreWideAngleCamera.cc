@@ -33,6 +33,7 @@
 #endif
 
 #include <gz/common/Profiler.hh>
+#include <gz/math/Helpers.hh>
 
 #include "gz/rendering/CameraLens.hh"
 
@@ -171,10 +172,16 @@ void OgreWideAngleCamera::PreRender()
   {
     if (this->dataPtr->envCameras[i])
     {
-      if (this->dataPtr->envCameras[i]->getNearClipDistance() != nearPlane)
+      if (!math::equal(this->dataPtr->envCameras[i]->getNearClipDistance(),
+          nearPlane))
+      {
         this->dataPtr->envCameras[i]->setNearClipDistance(nearPlane);
-      if (this->dataPtr->envCameras[i]->getFarClipDistance() != farPlane)
+      }
+      if (!math::equal(this->dataPtr->envCameras[i]->getFarClipDistance(),
+          farPlane))
+      {
         this->dataPtr->envCameras[i]->setFarClipDistance(farPlane);
+      }
     }
   }
 

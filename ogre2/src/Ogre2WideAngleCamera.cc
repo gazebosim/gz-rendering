@@ -25,6 +25,7 @@
 
 #include <gz/common/Profiler.hh>
 #include "gz/common/Util.hh"
+#include <gz/math/Helpers.hh>
 
 #include <vector>
 
@@ -244,10 +245,16 @@ void Ogre2WideAngleCamera::PreRender()
         static_cast<Ogre::Real>(this->NearClipPlane());
     const Ogre::Real farPlane =
         static_cast<Ogre::Real>(this->FarClipPlane());
-    if (this->dataPtr->ogreCamera->getNearClipDistance() != nearPlane)
+    if (!math::equal(this->dataPtr->ogreCamera->getNearClipDistance(),
+        nearPlane))
+    {
       this->dataPtr->ogreCamera->setNearClipDistance(nearPlane);
-    if (this->dataPtr->ogreCamera->getFarClipDistance() != farPlane)
+    }
+    if (!math::equal(this->dataPtr->ogreCamera->getFarClipDistance(),
+        farPlane))
+    {
       this->dataPtr->ogreCamera->setFarClipDistance(farPlane);
+    }
   }
 
   if (this->dataPtr->backgroundMaterialDirty)

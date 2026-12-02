@@ -30,6 +30,7 @@
 #endif
 
 #include <gz/common/Console.hh>
+#include <gz/common/Filesystem.hh>
 #include <gz/common/Profiler.hh>
 #include <gz/common/Util.hh>
 
@@ -140,6 +141,27 @@ class gz::rendering::Ogre2ScenePrivate
 
 using namespace gz;
 using namespace rendering;
+
+namespace
+{
+/// \brief Ogre resource name of a sky cubemap. Ogre loads the sky
+/// background by resource name, so the directory of a cubemap file is
+/// added as a resource location and the file name is returned.
+// ponytail: two cubemaps with the same file name in different directories
+// share one Ogre resource name; key on the full path if that ever matters.
+std::string SkyResourceName(const std::string &_texture)
+{
+  if (_texture.empty())
+    return "skybox.dds";
+  if (!common::isFile(_texture))
+    return _texture;
+  std::string dir = common::parentPath(_texture);
+  auto &rgm = Ogre::ResourceGroupManager::getSingleton();
+  if (!rgm.resourceLocationExists(dir, "General"))
+    rgm.addResourceLocation(dir, "FileSystem", "General");
+  return common::basename(_texture);
+}
+}  // namespace
 
 //////////////////////////////////////////////////
 Ogre2Scene::Ogre2Scene(unsigned int _id, const std::string &_name) :
@@ -1576,13 +1598,12 @@ void Ogre2Scene::SetSkyEnabled(bool _enabled)
     std::string skyboxMatName = "Default/skybox";
     skyboxMat = this->Material(skyboxMatName);
     if (!skyboxMat)
-    {
-      // ogre2 should be able to find this texture as resource search
-      // paths are already set up in Ogre2RenderEngine.cc
-      std::string skyboxEnvMap = "skybox.dds";
       skyboxMat = this->CreateMaterial(skyboxMatName);
+    // The default skybox.dds is found through the resource search paths
+    // set up in Ogre2RenderEngine.cc
+    std::string skyboxEnvMap = SkyResourceName(this->skyCubemap);
+    if (skyboxMat->EnvironmentMap() != skyboxEnvMap)
       skyboxMat->SetEnvironmentMap(skyboxEnvMap, nullptr);
-    }
   }
   this->SetBackgroundMaterial(skyboxMat);
   for (unsigned int i = 0; i < this->Sensors()->Size(); ++i)
@@ -1608,6 +1629,14 @@ void Ogre2Scene::SetSkyEnabled(bool _enabled)
 bool Ogre2Scene::SkyEnabled() const
 {
   return this->dataPtr->skyEnabled;
+}
+
+//////////////////////////////////////////////////
+void Ogre2Scene::SetSkyCubemap(const std::string &_texture)
+{
+  BaseScene::SetSkyCubemap(_texture);
+  if (this->dataPtr->skyEnabled)
+    this->SetSkyEnabled(true);
 }
 
 //////////////////////////////////////////////////

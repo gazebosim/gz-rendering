@@ -1507,6 +1507,19 @@ bool BaseScene::SkyEnabled() const
 }
 
 //////////////////////////////////////////////////
+void BaseScene::SetSkyCubemap(const std::string &_texture)
+{
+  // Stored only. Engines that support a sky cubemap override this.
+  this->skyCubemap = _texture;
+}
+
+//////////////////////////////////////////////////
+std::string BaseScene::SkyCubemap() const
+{
+  return this->skyCubemap;
+}
+
+//////////////////////////////////////////////////
 bool BaseScene::SetShadowTextureSize(LightType _lightType,
     unsigned int _textureSize)
 {

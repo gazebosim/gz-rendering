@@ -103,6 +103,10 @@ namespace gz
       public: virtual bool SkyEnabled() const override;
 
       // Documentation inherited
+      public: virtual void SetSkyCubemap(const std::string &_texture)
+              override;
+
+      // Documentation inherited
       public: bool SetShadowTextureSize(LightType _lightType,
             unsigned int _textureSize) override;
 

@@ -1300,6 +1300,21 @@ namespace gz
       /// \return true to sky is enabled, false otherwise
       public: virtual bool SkyEnabled() const = 0;
 
+      /// \brief Set the cubemap texture shown as the sky, in place of the
+      /// engine's default sky. It is used while the sky is enabled, see
+      /// SetSkyEnabled. On engines that support it, a cubemap with a full
+      /// mipmap chain also lights the materials of the scene (diffuse and
+      /// specular), see SetSkyLightScale. A cubemap with a single mipmap
+      /// level is shown as background only.
+      /// \param[in] _texture Path or resource name of a cubemap texture,
+      /// typically a .dds file. An empty string restores the default sky.
+      public: virtual void SetSkyCubemap(const std::string &_texture) = 0;
+
+      /// \brief Get the cubemap texture of the sky.
+      /// \return The texture given to SetSkyCubemap, or an empty string if
+      /// the default sky is used.
+      public: virtual std::string SkyCubemap() const = 0;
+
       /// \brief Set the shadow texture size for the given light type.
       /// \param _lightType Light type that creates the shadow
       /// \param _textureSize Shadow texture size

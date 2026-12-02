@@ -56,12 +56,25 @@ namespace
 /// \brief Test cubemaps: one uniform colour per face (+X -X +Y -Y +Z -Z).
 /// sky_test_cube.dds has a full mip chain, sky_test_cube_nomip.dds is a
 /// single-level DXT1 file.
-const std::string kTestCube = common::joinPaths(
-    std::string(PROJECT_SOURCE_PATH), "test", "media", "materials",
-    "textures", "sky_test_cube.dds");
-const std::string kTestCubeNoMip = common::joinPaths(
-    std::string(PROJECT_SOURCE_PATH), "test", "media", "materials",
-    "textures", "sky_test_cube_nomip.dds");
+std::string TestCube()
+{
+  return common::joinPaths(std::string(PROJECT_SOURCE_PATH), "test",
+      "media", "materials", "textures", "sky_test_cube.dds");
+}
+
+std::string TestCubeNoMip()
+{
+  return common::joinPaths(std::string(PROJECT_SOURCE_PATH), "test",
+      "media", "materials", "textures", "sky_test_cube_nomip.dds");
+}
+
+/// \brief The engine's default sky, whose colours differ from every face of
+/// the test cubemaps.
+std::string DefaultSky()
+{
+  return common::joinPaths(std::string(PROJECT_SOURCE_PATH), "ogre2", "src",
+      "media", "materials", "textures", "skybox.dds");
+}
 /// One hue per face: red, yellow, green, cyan, blue, magenta.
 const std::vector<math::Color> kFaceColors = {
     math::Color(220/255.0f, 40/255.0f, 40/255.0f),
@@ -436,8 +449,8 @@ TEST_F(SkyTest, CubemapBackground)
   math::Color bareMean = MeanColor(Capture(camera));
   scene->SetSkyEnabled(false);
 
-  scene->SetSkyCubemap(kTestCube);
-  EXPECT_EQ(kTestCube, scene->SkyCubemap());
+  scene->SetSkyCubemap(TestCube());
+  EXPECT_EQ(TestCube(), scene->SkyCubemap());
   scene->SetSkyEnabled(true);
   Image image = Capture(camera);
 
@@ -465,7 +478,7 @@ TEST_F(SkyTest, CubemapCleared)
   scene->SetSkyEnabled(true);
   Image bare = Capture(camera);
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   Image cube = Capture(camera);
   EXPECT_FALSE(SameImage(bare, cube));
 
@@ -491,7 +504,7 @@ TEST_F(SkyTest, CubemapLightsMaterials)
   CameraPtr cameraA = CameraAbove(scene, -2);
   EXPECT_EQ(0.0, Sum(PlaneColor(cameraA)));
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
 
   // B: material created after the sky
@@ -537,7 +550,7 @@ TEST_F(SkyTest, CubemapSetAfterEnable)
   scene->SetSkyEnabled(true);
   EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   math::Color lit = PlaneColor(camera);
   EXPECT_GT(Sum(lit), 30/255.0);
   EXPECT_EQ(UpHue(scene), Hue(lit)) << lit;
@@ -556,23 +569,19 @@ TEST_F(SkyTest, OwnEnvMapWins)
   ScenePtr scene = DarkScene(engine);
   ASSERT_NE(nullptr, scene);
 
-  // mirror with its own environment map: the default sky, whose colours
-  // differ from every face of the test cubemap
-  const std::string defaultSky = common::joinPaths(
-      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
-      "textures", "skybox.dds");
+  // mirror with its own environment map
   MaterialPtr mirror = scene->CreateMaterial();
   mirror->SetDiffuse(1.0, 1.0, 1.0);
   mirror->SetRoughness(0.0);
   mirror->SetMetalness(1.0);
-  mirror->SetEnvironmentMap(defaultSky);
+  mirror->SetEnvironmentMap(DefaultSky());
   AddPlane(scene, 0, mirror);
   CameraPtr camera = CameraAbove(scene, 0);
   math::Color own = PlaneColor(camera);
   EXPECT_GT(Sum(own), 0.0);
   EXPECT_NE(5, Hue(own)) << own;
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   EXPECT_EQ(own, PlaneColor(camera));
 
@@ -597,7 +606,7 @@ TEST_F(SkyTest, NoMipsBackgroundOnly)
   CameraPtr up = UpCamera(scene);
   up->SetLocalPosition(0, 10, 1);
 
-  scene->SetSkyCubemap(kTestCubeNoMip);
+  scene->SetSkyCubemap(TestCubeNoMip());
   scene->SetSkyEnabled(true);
 
   // shown as background (DXT1 is lossy, hence the wider tolerance) ...
@@ -622,7 +631,7 @@ TEST_F(SkyTest, ToggleKeepsCubemap)
   up->SetLocalPosition(0, 10, 1);
   Image background = Capture(up);
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   math::Color lit = PlaneColor(camera);
   EXPECT_GT(Sum(lit), 30/255.0);
@@ -633,7 +642,7 @@ TEST_F(SkyTest, ToggleKeepsCubemap)
 
   scene->SetSkyEnabled(true);
   EXPECT_EQ(lit, PlaneColor(camera));
-  EXPECT_EQ(kTestCube, scene->SkyCubemap());
+  EXPECT_EQ(TestCube(), scene->SkyCubemap());
 
   engine->DestroyScene(scene);
 }
@@ -649,7 +658,7 @@ TEST_F(SkyTest, SkyLightScale)
   CameraPtr camera = CameraAbove(scene, 0);
   EXPECT_DOUBLE_EQ(1.0, scene->SkyLightScale());
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   double litSum = Sum(PlaneColor(camera));
   EXPECT_GT(litSum, 30/255.0);
@@ -674,9 +683,7 @@ TEST_F(SkyTest, ScaleIgnoredWithoutSkyLight)
   MaterialPtr mirror = scene->CreateMaterial();
   mirror->SetRoughness(0.0);
   mirror->SetMetalness(1.0);
-  mirror->SetEnvironmentMap(common::joinPaths(
-      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
-      "textures", "skybox.dds"));
+  mirror->SetEnvironmentMap(DefaultSky());
   AddPlane(scene, 0, mirror);
   CameraPtr camera = CameraAbove(scene, 0);
 
@@ -699,7 +706,7 @@ TEST_F(SkyTest, AmbientAfterSky)
   ASSERT_NE(nullptr, scene);
   AddPlane(scene, 0, Matte(scene));
   CameraPtr camera = CameraAbove(scene, 0);
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   scene->SetSkyLightScale(0.5);
   scene->SetAmbientLight(0.2, 0.2, 0.2);
@@ -713,7 +720,7 @@ TEST_F(SkyTest, AmbientAfterSky)
   CameraPtr camera2 = CameraAbove(scene2, 0);
   scene2->SetAmbientLight(0.2, 0.2, 0.2);
   scene2->SetSkyLightScale(0.5);
-  scene2->SetSkyCubemap(kTestCube);
+  scene2->SetSkyCubemap(TestCube());
   scene2->SetSkyEnabled(true);
   EXPECT_EQ(math::Color(0.2f, 0.2f, 0.2f, 1.0f), scene2->AmbientLight());
 
@@ -741,16 +748,14 @@ TEST_F(SkyTest, SecondSceneUnaffected)
   MaterialPtr mirror = scene2->CreateMaterial();
   mirror->SetRoughness(0.0);
   mirror->SetMetalness(1.0);
-  mirror->SetEnvironmentMap(common::joinPaths(
-      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
-      "textures", "skybox.dds"));
+  mirror->SetEnvironmentMap(DefaultSky());
   AddPlane(scene2, 2, mirror);
   CameraPtr matte2 = CameraAbove(scene2, 0);
   CameraPtr mirror2 = CameraAbove(scene2, 2);
   Image matteBefore = Capture(matte2);
   Image mirrorBefore = Capture(mirror2);
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   scene->SetSkyLightScale(2.0);
 
@@ -856,7 +861,7 @@ TEST_F(SkyTest, SensorsUnaffected)
   EXPECT_EQ(1, segBefore[(32 * 64 + 32) * 3]);
   EXPECT_NEAR(310.0, thermalBefore[32 * 64 + 32] * 0.01, 1.0);
 
-  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyCubemap(TestCube());
   scene->SetSkyEnabled(true);
   capture();
 

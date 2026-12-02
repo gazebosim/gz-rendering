@@ -26,6 +26,26 @@ release will remove the deprecated code.
   rotation visuals that joint visuals show for revolute, revolute2, universal
   and gearbox joints are no longer hidden by those calls.
 
+* `DepthCamera` adds `SetDepthNearClipPlane` / `DepthNearClipPlane` and
+  `SetDepthFarClipPlane` / `DepthFarClipPlane` to set the valid depth range
+  separately from the camera clip planes (`NearClipPlane` / `FarClipPlane`).
+  Render engines that implement `DepthCamera` must implement the four new
+  functions; engines based on `BaseDepthCamera` inherit them but must use
+  `DepthNearClipPlane()` / `DepthFarClipPlane()` when producing depth data.
+  The depth far clip plane may be larger than `FarClipPlane()`, and both
+  setters take effect on the next frame.
+
+* `OgreDepthCamera` and `Ogre2DepthCamera` no longer report geometry closer
+  than the frustum near clip plane (`NearClipPlane()`) as `-inf`. That
+  geometry is not rendered and does not occlude: the depth image and point
+  cloud report the surface behind it, or `+inf` if there is none. `-inf` is
+  only reported between `NearClipPlane()` and a larger
+  `DepthNearClipPlane()`, so a camera without a depth near clip plane never
+  reports `-inf`. If `NearClipPlane()` was used as the sensor's minimum
+  range, set it to a small value (e.g. the size of the sensor housing) and
+  pass the minimum range to `SetDepthNearClipPlane()` to keep reporting
+  closer obstacles as `-inf`.
+
 ### Optimizations
 
 * A Persistent GPU->CPU readback to avoid duplicate copies was introduced
@@ -33,6 +53,15 @@ release will remove the deprecated code.
   although the end result is expected to be the same, it can be reverted
   in the presence of errors setting their environment variable
   `GZ_RENDERING_OGRE2_LEGACY_READBACK`.
+
+* With OpenGL, that readback now waits for the GPU by polling the download's
+  fence with short sleeps instead of inside `map()`, where some drivers
+  (NVIDIA) busy-wait for the whole GPU latency, whenever the render thread
+  has idle time outside the readback waits. A render thread without idle
+  time is the bottleneck and keeps waiting inside `map()`, because sleeping
+  would slow the readback down. The data is the same. Platforms without a
+  per-thread CPU clock (Windows) always wait inside `map()`. Set
+  `GZ_RENDERING_OGRE2_BLOCKING_READBACK_WAIT` to always wait inside `map()`.
 
 * The number of ogre threads spawn by default has changed from being the
   number of cores of the host computer to zero to reduce the CPU usage

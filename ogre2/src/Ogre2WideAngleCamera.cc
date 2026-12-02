@@ -25,7 +25,6 @@
 
 #include <gz/common/Profiler.hh>
 #include "gz/common/Util.hh"
-#include <gz/math/Helpers.hh>
 
 #include <vector>
 
@@ -234,28 +233,32 @@ void Ogre2WideAngleCamera::DestroyRenderTexture()
 }
 
 //////////////////////////////////////////////////
+void Ogre2WideAngleCamera::SetNearClipPlane(const double _near)
+{
+  BaseWideAngleCamera::SetNearClipPlane(_near);
+  if (this->dataPtr->ogreCamera)
+  {
+    this->dataPtr->ogreCamera->setNearClipDistance(
+        static_cast<Ogre::Real>(this->nearClip));
+  }
+}
+
+//////////////////////////////////////////////////
+void Ogre2WideAngleCamera::SetFarClipPlane(const double _far)
+{
+  BaseWideAngleCamera::SetFarClipPlane(_far);
+  if (this->dataPtr->ogreCamera)
+  {
+    this->dataPtr->ogreCamera->setFarClipDistance(
+        static_cast<Ogre::Real>(this->farClip));
+  }
+}
+
+//////////////////////////////////////////////////
 void Ogre2WideAngleCamera::PreRender()
 {
   GZ_PROFILE("Ogre2WideAngleCamera::PreRender");
   BaseCamera::PreRender();
-
-  if (this->dataPtr->ogreCamera)
-  {
-    const Ogre::Real nearPlane =
-        static_cast<Ogre::Real>(this->NearClipPlane());
-    const Ogre::Real farPlane =
-        static_cast<Ogre::Real>(this->FarClipPlane());
-    if (!math::equal(this->dataPtr->ogreCamera->getNearClipDistance(),
-        nearPlane))
-    {
-      this->dataPtr->ogreCamera->setNearClipDistance(nearPlane);
-    }
-    if (!math::equal(this->dataPtr->ogreCamera->getFarClipDistance(),
-        farPlane))
-    {
-      this->dataPtr->ogreCamera->setFarClipDistance(farPlane);
-    }
-  }
 
   if (this->dataPtr->backgroundMaterialDirty)
   {

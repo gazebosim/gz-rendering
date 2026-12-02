@@ -33,7 +33,6 @@
 #endif
 
 #include <gz/common/Profiler.hh>
-#include <gz/math/Helpers.hh>
 
 #include "gz/rendering/CameraLens.hh"
 
@@ -159,31 +158,40 @@ void OgreWideAngleCamera::DestroyRenderTexture()
 }
 
 //////////////////////////////////////////////////
+void OgreWideAngleCamera::SetNearClipPlane(const double _near)
+{
+  BaseWideAngleCamera::SetNearClipPlane(_near);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setNearClipDistance(
+          static_cast<Ogre::Real>(this->nearClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
+void OgreWideAngleCamera::SetFarClipPlane(const double _far)
+{
+  BaseWideAngleCamera::SetFarClipPlane(_far);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setFarClipDistance(
+          static_cast<Ogre::Real>(this->farClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
 void OgreWideAngleCamera::PreRender()
 {
   GZ_PROFILE("OgreWireBox::PreRender");
   BaseCamera::PreRender();
   if (!this->dataPtr->ogreRenderTexture)
     this->CreateWideAngleTexture();
-
-  const Ogre::Real nearPlane = static_cast<Ogre::Real>(this->NearClipPlane());
-  const Ogre::Real farPlane = static_cast<Ogre::Real>(this->FarClipPlane());
-  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
-  {
-    if (this->dataPtr->envCameras[i])
-    {
-      if (!math::equal(this->dataPtr->envCameras[i]->getNearClipDistance(),
-          nearPlane))
-      {
-        this->dataPtr->envCameras[i]->setNearClipDistance(nearPlane);
-      }
-      if (!math::equal(this->dataPtr->envCameras[i]->getFarClipDistance(),
-          farPlane))
-      {
-        this->dataPtr->envCameras[i]->setFarClipDistance(farPlane);
-      }
-    }
-  }
 
   this->UpdateRenderPassChain();
 

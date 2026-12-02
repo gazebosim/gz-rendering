@@ -238,6 +238,18 @@ void Ogre2WideAngleCamera::PreRender()
   GZ_PROFILE("Ogre2WideAngleCamera::PreRender");
   BaseCamera::PreRender();
 
+  if (this->dataPtr->ogreCamera)
+  {
+    const Ogre::Real nearPlane =
+        static_cast<Ogre::Real>(this->NearClipPlane());
+    const Ogre::Real farPlane =
+        static_cast<Ogre::Real>(this->FarClipPlane());
+    if (this->dataPtr->ogreCamera->getNearClipDistance() != nearPlane)
+      this->dataPtr->ogreCamera->setNearClipDistance(nearPlane);
+    if (this->dataPtr->ogreCamera->getFarClipDistance() != farPlane)
+      this->dataPtr->ogreCamera->setFarClipDistance(farPlane);
+  }
+
   if (this->dataPtr->backgroundMaterialDirty)
   {
     this->UpdateBackgroundMaterial();

@@ -165,6 +165,19 @@ void OgreWideAngleCamera::PreRender()
   if (!this->dataPtr->ogreRenderTexture)
     this->CreateWideAngleTexture();
 
+  const Ogre::Real nearPlane = static_cast<Ogre::Real>(this->NearClipPlane());
+  const Ogre::Real farPlane = static_cast<Ogre::Real>(this->FarClipPlane());
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      if (this->dataPtr->envCameras[i]->getNearClipDistance() != nearPlane)
+        this->dataPtr->envCameras[i]->setNearClipDistance(nearPlane);
+      if (this->dataPtr->envCameras[i]->getFarClipDistance() != farPlane)
+        this->dataPtr->envCameras[i]->setFarClipDistance(farPlane);
+    }
+  }
+
   this->UpdateRenderPassChain();
 
   for (auto &pass : this->dataPtr->renderPasses)

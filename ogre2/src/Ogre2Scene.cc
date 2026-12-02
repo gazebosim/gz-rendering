@@ -85,6 +85,7 @@
 #include <OgreMatrix4.h>
 #include <OgrePlatformInformation.h>
 #include <OgreRoot.h>
+#include <OgreHlmsPbs.h>
 #include <OgreSceneManager.h>
 #include <OgreTextureGpuManager.h>
 #if OGRE_VERSION_MAJOR == 2 && OGRE_VERSION_MINOR == 1
@@ -1706,6 +1707,15 @@ void Ogre2Scene::UpdateSkyLighting()
     if (material)
       material->UpdateSkyReflection();
   }
+
+  // Ogre picks the reflection mip as roughness times the largest mip count
+  // of the reflection maps in use. It raises that count only when a
+  // reflection map becomes resident while a material holds it, and the sky
+  // cubemap was loaded above, before any material held it: recount.
+  auto *hlmsPbs = static_cast<Ogre::HlmsPbs *>(
+      Ogre2RenderEngine::Instance()->OgreRoot()->getHlmsManager()->getHlms(
+      Ogre::HLMS_PBS));
+  hlmsPbs->resetIblSpecMipmap(0u);
 }
 
 //////////////////////////////////////////////////

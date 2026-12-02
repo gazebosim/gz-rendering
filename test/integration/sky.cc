@@ -68,6 +68,14 @@ std::string TestCubeNoMip()
       "media", "materials", "textures", "sky_test_cube_nomip.dds");
 }
 
+/// \brief Test cubemap with one colour per mip level, the same on every face:
+/// red, green, blue, yellow, magenta (Hue 1, 2, 4, 3, 5).
+std::string TestCubeMips()
+{
+  return common::joinPaths(std::string(PROJECT_SOURCE_PATH), "test",
+      "media", "materials", "textures", "sky_test_cube_mips.dds");
+}
+
 /// \brief The engine's default sky, whose colours differ from every face of
 /// the test cubemaps.
 std::string DefaultSky()
@@ -870,6 +878,43 @@ TEST_F(SkyTest, SensorsUnaffected)
       depthData.size() * sizeof(float)));
   EXPECT_EQ(segBefore, segData);
   EXPECT_EQ(thermalBefore, thermalData);
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, RoughnessSelectsMip)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+
+  // metal planes, which show only the sky's reflection
+  std::vector<CameraPtr> cameras;
+  for (double roughness : {0.0, 0.5, 1.0})
+  {
+    MaterialPtr metal = scene->CreateMaterial();
+    metal->SetDiffuse(1.0, 1.0, 1.0);
+    metal->SetRoughness(roughness);
+    metal->SetMetalness(1.0);
+    double y = (roughness - 0.5) * 4;
+    AddPlane(scene, y, metal);
+    cameras.push_back(CameraAbove(scene, y));
+  }
+
+  scene->SetSkyCubemap(TestCubeMips());
+  scene->SetSkyEnabled(true);
+
+  // a smooth reflection reads the first mip level (red), a fully rough one
+  // the last (magenta), and roughness 0.5 one in between
+  int smooth = Hue(PlaneColor(cameras[0]));
+  int half = Hue(PlaneColor(cameras[1]));
+  int rough = Hue(PlaneColor(cameras[2]));
+  EXPECT_EQ(1, smooth) << PlaneColor(cameras[0]);
+  EXPECT_EQ(5, rough) << PlaneColor(cameras[2]);
+  EXPECT_NE(1, half) << PlaneColor(cameras[1]);
+  EXPECT_NE(5, half) << PlaneColor(cameras[1]);
 
   engine->DestroyScene(scene);
 }

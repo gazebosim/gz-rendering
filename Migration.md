@@ -35,6 +35,13 @@ release will remove the deprecated code.
   The depth far clip plane may be larger than `FarClipPlane()`, and both
   setters take effect on the next frame.
 
+* `Scene` adds `SetSkyCubemap` / `SkyCubemap` and `SetSkyLightScale` /
+  `SkyLightScale`. Render engines that implement `Scene` must implement the
+  four new functions; engines based on `BaseScene` inherit versions that
+  only store the values. With ogre2, a sky cubemap that has a mipmap chain
+  also lights every PBS material of the scene that has no environment map of
+  its own. Scenes without a sky cubemap render as before.
+
 * `OgreDepthCamera` and `Ogre2DepthCamera` no longer report geometry closer
   than the frustum near clip plane (`NearClipPlane()`) as `-inf`. That
   geometry is not rendered and does not occlude: the depth image and point

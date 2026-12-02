@@ -86,6 +86,7 @@
 #include <OgrePlatformInformation.h>
 #include <OgreRoot.h>
 #include <OgreSceneManager.h>
+#include <OgreTextureGpuManager.h>
 #if OGRE_VERSION_MAJOR == 2 && OGRE_VERSION_MINOR == 1
 #include <OgreHlms.h>
 #include <OgreHlmsManager.h>
@@ -105,6 +106,13 @@ class gz::rendering::Ogre2ScenePrivate
 
   /// \brief Flag to indicate if sky is enabled or not
   public: bool skyEnabled = false;
+
+  /// \brief Ogre texture name of the sky cubemap that lights materials,
+  /// empty if the sky doesn't light them.
+  public: std::string skyReflectionMap;
+
+  /// \brief Last sky cubemap warned about for having no mipmaps.
+  public: std::string skyNoMipWarned;
 
   /// \brief Max shadow texture size
   public: unsigned int maxTexSize = 16384u;
@@ -1623,12 +1631,63 @@ void Ogre2Scene::SetSkyEnabled(bool _enabled)
     }
   }
   this->dataPtr->skyEnabled = _enabled;
+  this->UpdateSkyLighting();
 }
 
 //////////////////////////////////////////////////
 bool Ogre2Scene::SkyEnabled() const
 {
   return this->dataPtr->skyEnabled;
+}
+
+//////////////////////////////////////////////////
+std::string Ogre2Scene::SkyReflectionMap() const
+{
+  return this->dataPtr->skyReflectionMap;
+}
+
+//////////////////////////////////////////////////
+void Ogre2Scene::UpdateSkyLighting()
+{
+  // The sky lights materials through their reflection map: Ogre samples it
+  // by roughness for the specular part and at its smallest mip along the
+  // normal for the diffuse part (EnvFeatures_DiffuseGiFromReflectionProbe,
+  // on by default). Both need a mipmap chain.
+  std::string map;
+  if (this->dataPtr->skyEnabled && !this->skyCubemap.empty())
+  {
+    std::string name = SkyResourceName(this->skyCubemap);
+    Ogre::TextureGpuManager *textureMgr = Ogre2RenderEngine::Instance()->
+        OgreRoot()->getRenderSystem()->getTextureGpuManager();
+    Ogre::TextureGpu *texture = textureMgr->createOrRetrieveTexture(
+        name, Ogre::GpuPageOutStrategy::Discard, 0u,
+        Ogre::TextureTypes::TypeCube,
+        Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
+    texture->scheduleTransitionTo(Ogre::GpuResidency::Resident);
+    texture->waitForData();
+    if (texture->getNumMipmaps() > 1u)
+    {
+      map = name;
+    }
+    else if (this->dataPtr->skyNoMipWarned != name)
+    {
+      gzwarn << "Sky cubemap [" << this->skyCubemap << "] has no mipmaps: "
+             << "used as background only. Add a mip chain to light "
+             << "materials." << std::endl;
+      this->dataPtr->skyNoMipWarned = name;
+    }
+  }
+
+  if (map == this->dataPtr->skyReflectionMap)
+    return;
+  this->dataPtr->skyReflectionMap = map;
+  for (unsigned int i = 0; i < this->materials->Size(); ++i)
+  {
+    auto material = std::dynamic_pointer_cast<Ogre2Material>(
+        this->materials->GetByIndex(i));
+    if (material)
+      material->UpdateSkyReflection();
+  }
 }
 
 //////////////////////////////////////////////////

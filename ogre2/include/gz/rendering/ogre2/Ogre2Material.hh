@@ -377,6 +377,11 @@ namespace gz
       protected: std::string ogreDatablockId;
 
       /// \brief Pointer to private data class
+      /// \brief Use the scene's sky cubemap as reflection map if this
+      /// material has no environment map of its own, see
+      /// Ogre2Scene::SkyReflectionMap.
+      private: void UpdateSkyReflection();
+
       private: std::unique_ptr<Ogre2MaterialPrivate> dataPtr;
 
       /// \brief Only an ogre scene can create an ogre material

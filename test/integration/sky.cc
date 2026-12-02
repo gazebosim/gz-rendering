@@ -23,18 +23,23 @@
 
 #include "gz/rendering/Camera.hh"
 #include "gz/rendering/Image.hh"
+#include "gz/rendering/Material.hh"
 #include "gz/rendering/PixelFormat.hh"
 #include "gz/rendering/Scene.hh"
+#include "gz/rendering/Visual.hh"
 #include "gz/rendering/WideAngleCamera.hh"
 
 #include <gz/utils/ExtraTestMacros.hh>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include <gz/common/Filesystem.hh>
+#include <gz/common/Material.hh>
+#include <gz/common/Pbr.hh>
 
 using namespace gz;
 using namespace rendering;
@@ -54,13 +59,14 @@ const std::string kTestCube = common::joinPaths(
 const std::string kTestCubeNoMip = common::joinPaths(
     std::string(PROJECT_SOURCE_PATH), "test", "media", "materials",
     "textures", "sky_test_cube_nomip.dds");
+/// One hue per face: red, yellow, green, cyan, blue, magenta.
 const std::vector<math::Color> kFaceColors = {
     math::Color(220/255.0f, 40/255.0f, 40/255.0f),
-    math::Color(110/255.0f, 20/255.0f, 20/255.0f),
+    math::Color(180/255.0f, 180/255.0f, 30/255.0f),
     math::Color(40/255.0f, 220/255.0f, 40/255.0f),
-    math::Color(20/255.0f, 110/255.0f, 20/255.0f),
+    math::Color(30/255.0f, 180/255.0f, 180/255.0f),
     math::Color(40/255.0f, 40/255.0f, 220/255.0f),
-    math::Color(20/255.0f, 20/255.0f, 110/255.0f)};
+    math::Color(180/255.0f, 30/255.0f, 180/255.0f)};
 
 /// \brief Capture one image from a camera.
 Image Capture(CameraPtr _camera)
@@ -132,13 +138,74 @@ int NearFace(const math::Color &_color, double _tol)
   return -1;
 }
 
-/// \brief Index of the strongest of the R, G and B channels.
-int DominantChannel(const math::Color &_color)
+/// \brief Hue class of a colour: a bit mask of the channels above half of
+/// the strongest one (R = 1, G = 2, B = 4). Each test cubemap face has its
+/// own: red 1, yellow 3, green 2, cyan 6, blue 4, magenta 5.
+int Hue(const math::Color &_color)
 {
-  if (_color.R() >= _color.G() && _color.R() >= _color.B())
-    return 0;
-  return _color.G() >= _color.B() ? 1 : 2;
+  double m = std::max({_color.R(), _color.G(), _color.B()});
+  return (_color.R() > m / 2 ? 1 : 0) | (_color.G() > m / 2 ? 2 : 0) |
+      (_color.B() > m / 2 ? 4 : 0);
 }
+
+/// \brief Sum of the R, G and B channels.
+double Sum(const math::Color &_color)
+{
+  return _color.R() + _color.G() + _color.B();
+}
+
+/// \brief White matte PBR material: roughness 1, metalness 0.
+MaterialPtr Matte(ScenePtr _scene)
+{
+  MaterialPtr mat = _scene->CreateMaterial();
+  mat->SetDiffuse(1.0, 1.0, 1.0);
+  mat->SetRoughness(1.0);
+  mat->SetMetalness(0.0);
+  return mat;
+}
+
+/// \brief Add a 1 m plane facing up at (0, _y, 0). It renders _mat itself,
+/// not a copy, so later changes to _mat show.
+VisualPtr AddPlane(ScenePtr _scene, double _y, MaterialPtr _mat)
+{
+  VisualPtr visual = _scene->CreateVisual();
+  visual->AddGeometry(_scene->CreatePlane());
+  visual->SetLocalPosition(0, _y, 0);
+  visual->SetMaterial(_mat, false);
+  _scene->RootVisual()->AddChild(visual);
+  return visual;
+}
+
+/// \brief Camera 1 m above (0, _y, 0) looking down. The 1 m plane there
+/// fills the centre of its image.
+CameraPtr CameraAbove(ScenePtr _scene, double _y)
+{
+  CameraPtr camera = _scene->CreateCamera();
+  camera->SetImageWidth(100);
+  camera->SetImageHeight(100);
+  camera->SetLocalPosition(0, _y, 1);
+  camera->SetLocalRotation(math::Quaterniond(0, GZ_PI/2.0, 0));
+  _scene->RootVisual()->AddChild(camera);
+  return camera;
+}
+
+/// \brief Mean colour of the centre 20x20 pixels: the plane under the
+/// camera from CameraAbove.
+math::Color PlaneColor(CameraPtr _camera)
+{
+  return MeanColor(Capture(_camera), 40, 40, 60, 60);
+}
+
+/// \brief Scene with no lights and no ambient light, so only the sky can
+/// light its materials.
+ScenePtr DarkScene(RenderEngine *_engine)
+{
+  ScenePtr scene = _engine->CreateScene("scene");
+  scene->SetAmbientLight(0.0, 0.0, 0.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+  return scene;
+}
+
 
 /// \brief Byte-for-byte equality of two images of the same size.
 bool SameImage(const Image &_a, const Image &_b)
@@ -156,6 +223,18 @@ CameraPtr UpCamera(ScenePtr _scene)
   camera->SetLocalRotation(math::Quaterniond(0, -GZ_PI/2.0, 0));
   _scene->RootVisual()->AddChild(camera);
   return camera;
+}
+
+/// \brief Hue the sky shows looking up: the face that should light a
+/// surface facing up.
+int UpHue(ScenePtr _scene)
+{
+  CameraPtr camera = UpCamera(_scene);
+  camera->SetLocalPosition(0, 10, 1);
+  int hue = Hue(MeanColor(Capture(camera)));
+  _scene->RootVisual()->RemoveChild(camera);
+  _scene->DestroySensor(camera);
+  return hue;
 }
 }  // namespace
 
@@ -395,3 +474,163 @@ TEST_F(SkyTest, CubemapCleared)
   engine->DestroyScene(scene);
 }
 
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, CubemapLightsMaterials)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+
+  // A: material created before the sky
+  AddPlane(scene, -2, Matte(scene));
+  CameraPtr cameraA = CameraAbove(scene, -2);
+  EXPECT_EQ(0.0, Sum(PlaneColor(cameraA)));
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+
+  // B: material created after the sky
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr cameraB = CameraAbove(scene, 0);
+
+  // C: material copied from a common::Material, as meshes are loaded
+  common::Material commonMat;
+  commonMat.SetDiffuse(math::Color::White);
+  common::Pbr pbr;
+  pbr.SetType(common::PbrType::METAL);
+  pbr.SetRoughness(1.0);
+  pbr.SetMetalness(0.0);
+  commonMat.SetPbrMaterial(pbr);
+  MaterialPtr matC = scene->CreateMaterial();
+  matC->CopyFrom(commonMat);
+  AddPlane(scene, 2, matC);
+  CameraPtr cameraC = CameraAbove(scene, 2);
+
+  // each plane is lit by the face of the sky above it
+  int upHue = UpHue(scene);
+  for (auto camera : {cameraA, cameraB, cameraC})
+  {
+    math::Color color = PlaneColor(camera);
+    EXPECT_GT(Sum(color), 30/255.0) << camera->Name();
+    EXPECT_EQ(upHue, Hue(color)) << camera->Name() << " " << color;
+  }
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, CubemapSetAfterEnable)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+
+  // the default sky lights nothing
+  scene->SetSkyEnabled(true);
+  EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+
+  scene->SetSkyCubemap(kTestCube);
+  math::Color lit = PlaneColor(camera);
+  EXPECT_GT(Sum(lit), 30/255.0);
+  EXPECT_EQ(UpHue(scene), Hue(lit)) << lit;
+
+  scene->SetSkyCubemap("");
+  EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, OwnEnvMapWins)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+
+  // mirror with its own environment map: the default sky, whose colours
+  // differ from every face of the test cubemap
+  const std::string defaultSky = common::joinPaths(
+      std::string(PROJECT_SOURCE_PATH), "ogre2", "src", "media", "materials",
+      "textures", "skybox.dds");
+  MaterialPtr mirror = scene->CreateMaterial();
+  mirror->SetDiffuse(1.0, 1.0, 1.0);
+  mirror->SetRoughness(0.0);
+  mirror->SetMetalness(1.0);
+  mirror->SetEnvironmentMap(defaultSky);
+  AddPlane(scene, 0, mirror);
+  CameraPtr camera = CameraAbove(scene, 0);
+  math::Color own = PlaneColor(camera);
+  EXPECT_GT(Sum(own), 0.0);
+  EXPECT_NE(5, Hue(own)) << own;
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  EXPECT_EQ(own, PlaneColor(camera));
+
+  // without its own map it falls back to the sky
+  mirror->ClearEnvironmentMap();
+  math::Color sky = PlaneColor(camera);
+  EXPECT_GT(Sum(sky), 30/255.0);
+  EXPECT_EQ(UpHue(scene), Hue(sky)) << sky;
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, NoMipsBackgroundOnly)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+  CameraPtr up = UpCamera(scene);
+  up->SetLocalPosition(0, 10, 1);
+
+  scene->SetSkyCubemap(kTestCubeNoMip);
+  scene->SetSkyEnabled(true);
+
+  // shown as background (DXT1 is lossy, hence the wider tolerance) ...
+  EXPECT_GE(NearFace(MeanColor(Capture(up)), 8/255.0), 0);
+  // ... but lights nothing
+  EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(SkyTest, ToggleKeepsCubemap)
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  ScenePtr scene = DarkScene(engine);
+  ASSERT_NE(nullptr, scene);
+  scene->SetBackgroundColor(0.2, 0.4, 0.6);
+  AddPlane(scene, 0, Matte(scene));
+  CameraPtr camera = CameraAbove(scene, 0);
+  CameraPtr up = UpCamera(scene);
+  up->SetLocalPosition(0, 10, 1);
+  Image background = Capture(up);
+
+  scene->SetSkyCubemap(kTestCube);
+  scene->SetSkyEnabled(true);
+  math::Color lit = PlaneColor(camera);
+  EXPECT_GT(Sum(lit), 30/255.0);
+
+  scene->SetSkyEnabled(false);
+  EXPECT_EQ(0.0, Sum(PlaneColor(camera)));
+  EXPECT_TRUE(SameImage(background, Capture(up)));
+
+  scene->SetSkyEnabled(true);
+  EXPECT_EQ(lit, PlaneColor(camera));
+  EXPECT_EQ(kTestCube, scene->SkyCubemap());
+
+  engine->DestroyScene(scene);
+}

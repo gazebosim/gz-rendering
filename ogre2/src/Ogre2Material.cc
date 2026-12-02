@@ -690,6 +690,34 @@ void Ogre2Material::ClearEnvironmentMap()
   this->dataPtr->environmentMapData = nullptr;
   this->ogreDatablock->setTexture(
     Ogre::PBSM_REFLECTION, this->environmentMapName);
+  this->UpdateSkyReflection();
+}
+
+//////////////////////////////////////////////////
+void Ogre2Material::UpdateSkyReflection()
+{
+  if (!this->ogreDatablock || !this->scene ||
+      !this->environmentMapName.empty())
+  {
+    return;
+  }
+
+  Ogre::TextureGpu *texture = nullptr;
+  std::string map = this->scene->SkyReflectionMap();
+  if (!map.empty())
+  {
+    Ogre::TextureGpuManager *textureMgr = Ogre2RenderEngine::Instance()->
+        OgreRoot()->getRenderSystem()->getTextureGpuManager();
+    texture = textureMgr->findTextureNoThrow(map);
+  }
+  if (this->ogreDatablock->getTexture(Ogre::PBSM_REFLECTION) == texture)
+    return;
+
+  Ogre::HlmsSamplerblock samplerBlock;
+  samplerBlock.setFiltering(Ogre::TFO_TRILINEAR);
+  samplerBlock.setAddressingMode(Ogre::TAM_CLAMP);
+  this->ogreDatablock->setTexture(Ogre::PBSM_REFLECTION, texture,
+      &samplerBlock);
 }
 
 //////////////////////////////////////////////////
@@ -1347,6 +1375,7 @@ void Ogre2Material::Init()
   this->ogreDatablock->setWorkflow(Ogre::HlmsPbsDatablock::MetallicWorkflow);
 
   this->Reset();
+  this->UpdateSkyReflection();
 }
 
 //////////////////////////////////////////////////

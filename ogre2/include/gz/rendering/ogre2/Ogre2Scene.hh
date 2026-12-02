@@ -106,6 +106,12 @@ namespace gz
       public: virtual void SetSkyCubemap(const std::string &_texture)
               override;
 
+      /// \brief Ogre texture name of the sky cubemap that lights the
+      /// materials of this scene. It is set while the sky is enabled with a
+      /// cubemap that has a mipmap chain, and empty otherwise.
+      /// \return Ogre texture name, or an empty string.
+      public: std::string SkyReflectionMap() const;
+
       // Documentation inherited
       public: bool SetShadowTextureSize(LightType _lightType,
             unsigned int _textureSize) override;
@@ -358,6 +364,11 @@ namespace gz
       // Documentation inherited
       protected: virtual TextPtr CreateTextImpl(unsigned int _id,
                      const std::string &_name) override;
+
+      /// \brief Work out whether the sky lights the materials of this scene
+      /// and give every material the sky reflection map, see
+      /// SkyReflectionMap.
+      private: void UpdateSkyLighting();
 
       protected: virtual MaterialPtr CreateMaterialImpl(unsigned int _id,
                      const std::string &_name) override;

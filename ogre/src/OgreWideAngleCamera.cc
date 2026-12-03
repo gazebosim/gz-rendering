@@ -232,8 +232,17 @@ void OgreWideAngleCamera::Destroy()
 
   if (this->dataPtr->envCubeMapTexture)
   {
-    Ogre::TextureManager::getSingleton().remove(
-      this->dataPtr->envCubeMapTexture->getName());
+    const auto name = this->dataPtr->envCubeMapTexture->getName();
+    // WideLensMap is shared. Only unbind this camera's cube map.
+    if (!this->dataPtr->compMat.isNull())
+    {
+      auto *pass = this->dataPtr->compMat->getTechnique(0)->getPass(0);
+      auto *unit = pass->getNumTextureUnitStates() ?
+          pass->getTextureUnitState(0) : nullptr;
+      if (unit && unit->getTextureName() == name)
+        unit->setBlank();
+    }
+    Ogre::TextureManager::getSingleton().remove(name);
     this->dataPtr->envCubeMapTexture = nullptr;
   }
 
@@ -244,12 +253,7 @@ void OgreWideAngleCamera::Destroy()
     this->dataPtr->ogreRenderTexture = nullptr;
   }
 
-  if (!this->dataPtr->compMat.isNull())
-  {
-    Ogre::MaterialManager::getSingleton().remove(
-        this->dataPtr->compMat->getName());
-    this->dataPtr->compMat.setNull();
-  }
+  this->dataPtr->compMat.setNull();
 
   this->DestroyRenderTexture();
   BaseWideAngleCamera::Destroy();

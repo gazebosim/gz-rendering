@@ -196,10 +196,6 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CreateRemove))
 /// \brief Test detection of different boxes
 TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
 {
-  #ifdef __APPLE__
-    GTEST_SKIP() << "Unsupported on apple, see issue #35.";
-  #endif
-
   // Test GPU rays with 3 boxes in the world.
   // First GPU rays at identity orientation, second at 90 degree roll
   // First place 2 of 3 boxes within range and verify range values.
@@ -251,7 +247,7 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
 
   // Laser retro test values
   double laserRetro1 = 1500;
-  double laserRetro2 = 1000;
+  float laserRetro2 = 1000.0f;
   std::string userDataKey = "laser_retro";
 
   // Create testing boxes
@@ -309,15 +305,17 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
   EXPECT_NEAR(scan[0], expectedRangeAtMidPointBox2, LASER_TOL);
   EXPECT_FLOAT_EQ(scan[last], math::INF_F);
 
-  // laser retro is currently only supported in ogre2
-  if (this->engineToTest == "ogre2")
-  {
-    // rays cater should see box01 with laser retro value set to laserRetro1
-    // and box02 with laser retro value set to laserRetro2
-    EXPECT_NEAR(scan[mid+1], laserRetro1, 5.0);
-    EXPECT_NEAR(scan[0+1], laserRetro2, 5.0);
-    EXPECT_FLOAT_EQ(scan[last+1], 0.0);
-  }
+  EXPECT_NEAR(scan[mid + 1], laserRetro1, 5.0);
+  EXPECT_NEAR(scan[1], laserRetro2, 5.0);
+  EXPECT_FLOAT_EQ(scan[last + 1], 0.0);
+
+  // Read each visual again when its reflectivity changes between scans.
+  visualBox1->SetUserData(userDataKey, 2500);
+  visualBox2->SetUserData(userDataKey, -1.0f);
+  gpuRays->Update();
+  scene->SetTime(scene->Time() + std::chrono::milliseconds(16));
+  EXPECT_NEAR(scan[mid + 1], 2000.0, 5.0);
+  EXPECT_FLOAT_EQ(scan[1], 0.0);
 
   // Verify rays caster 2 range readings
   // listen to new gpu rays frames
@@ -451,10 +449,6 @@ TEST_F(GpuRaysTest,
 /// \brief Test GPU rays vertical component
 TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(LaserVertical))
 {
-  #ifdef __APPLE__
-    GTEST_SKIP() << "Unsupported on apple, see issue #35.";
-  #endif
-
   // Test a rays that has a vertical range component.
   // Place a box within range and verify range values,
   // then move the box out of range and verify range values
@@ -532,15 +526,12 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(LaserVertical))
     // check that the values in the extremes are infinity
     EXPECT_FLOAT_EQ(scan[i * hRayCount * channels],
         gz::math::INF_F);
+    EXPECT_FLOAT_EQ(scan[i * hRayCount * channels + 1], 0.0);
     EXPECT_FLOAT_EQ(scan[(i * hRayCount + (hRayCount - 1)) * channels],
         gz::math::INF_F);
 
-    // laser retro is currently only supported in ogre2
-    if (this->engineToTest == "ogre2")
-    {
-      // object does not have retro value set so it should be 0
-      EXPECT_FLOAT_EQ(scan[i * hRayCount * channels + 1], 0.0);
-    }
+    // The box has no laser retro value.
+    EXPECT_FLOAT_EQ(scan[i * hRayCount * channels + mid + 1], 0.0);
   }
 
   // Move box out of range

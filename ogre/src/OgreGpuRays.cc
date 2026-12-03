@@ -16,6 +16,7 @@
 */
 
 #include <algorithm>
+#include <variant>
 
 #include <gz/common/Mesh.hh>
 #include <gz/common/SubMesh.hh>
@@ -26,6 +27,7 @@
 #include <gz/math/Vector3.hh>
 
 #include "gz/rendering/RenderTypes.hh"
+#include "gz/rendering/Visual.hh"
 #include "gz/rendering/ogre/OgreCamera.hh"
 #include "gz/rendering/ogre/OgreGpuRays.hh"
 
@@ -136,6 +138,38 @@ class gz::rendering::OgreGpuRaysPrivate
 
 using namespace gz;
 using namespace rendering;
+
+namespace
+{
+  // OgreVisual stores the visual ID on the parent entity of each submesh.
+  float LaserRetro(const Ogre::Renderable *_renderable, OgreScene &_scene)
+  {
+    const auto *subEntity = dynamic_cast<const Ogre::SubEntity *>(_renderable);
+    if (!subEntity)
+      return 0.0f;
+
+    const auto &bindings = subEntity->getParent()->getUserObjectBindings();
+    const auto *visualId = Ogre::any_cast<unsigned int>(&bindings.getUserAny());
+    if (!visualId)
+      return 0.0f;
+
+    const auto visual = _scene.VisualById(*visualId);
+    if (!visual)
+      return 0.0f;
+
+    const auto value = visual->UserData("laser_retro");
+    double retro = 0.0;
+    if (const auto *asDouble = std::get_if<double>(&value))
+      retro = *asDouble;
+    else if (const auto *asFloat = std::get_if<float>(&value))
+      retro = *asFloat;
+    else if (const auto *asInt = std::get_if<int>(&value))
+      retro = *asInt;
+
+    // Match the intensity range used by Ogre 2.
+    return retro > 0.0 ? static_cast<float>(std::min(retro, 2000.0)) : 0.0f;
+  }
+}
 
 //////////////////////////////////////////////////
 OgreGpuRays::OgreGpuRays()
@@ -995,15 +1029,6 @@ void OgreGpuRays::notifyRenderSingleObject(Ogre::Renderable *_rend,
       const Ogre::LightList* /*lights*/, bool /*supp*/)
 {
   GZ_PROFILE("OgreGpuRays::notifyRenderSingleObject");
-  // TODO(anyone): this function sets the retro for each obj
-  // but currently just sets it to 0
-
-  Ogre::Vector4 retro = Ogre::Vector4(0, 0, 0, 0);
-  if (!_rend->hasCustomParameter(1))
-  {
-    _rend->setCustomParameter(1, Ogre::Vector4(0, 0, 0, 0));
-  }
-
   Ogre::Pass *pass =
     this->dataPtr->currentMat->getBestTechnique()->getPass(0);
   Ogre::RenderSystem *renderSys =
@@ -1025,7 +1050,8 @@ void OgreGpuRays::notifyRenderSingleObject(Ogre::Renderable *_rend,
 
   pass->_updateAutoParams(&autoParamDataSource,
       Ogre::GPV_GLOBAL | Ogre::GPV_PER_OBJECT);
-  pass->getFragmentProgramParameters()->setNamedConstant("retro", retro[0]);
+  pass->getFragmentProgramParameters()->setNamedConstant(
+      "retro", LaserRetro(_rend, *this->scene));
   pass->getFragmentProgramParameters()->setNamedConstant(
       "max", static_cast<float>(this->dataMaxVal));
   pass->getFragmentProgramParameters()->setNamedConstant(

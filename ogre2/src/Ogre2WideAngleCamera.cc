@@ -26,6 +26,7 @@
 #include <gz/common/Profiler.hh>
 #include "gz/common/Util.hh"
 
+#include <string>
 #include <vector>
 
 #include "Ogre2TextureReadback.hh"
@@ -188,6 +189,43 @@ using namespace rendering;
 // Arbitrary values
 static constexpr uint32_t kWideAngleCameraCubemapPassId = 1276660u;
 static constexpr uint32_t kWideAngleCameraQuadPassId = 1276661u;
+
+//////////////////////////////////////////////////
+/// \brief Create the compositor nodes of the enabled passes
+static void CreateEnabledRenderPasses(
+  const std::vector<RenderPassPtr> &_renderPasses)
+{
+  for (const auto &pass : _renderPasses)
+  {
+    if (pass->IsEnabled())
+      dynamic_cast<Ogre2RenderPass *>(pass.get())->CreateRenderPass();
+  }
+}
+
+//////////////////////////////////////////////////
+/// \brief Whether an enabled pass has a compositor node that is not in
+/// the given workspace, e.g. because the pass was disabled when the
+/// workspace was created
+static bool HasUnconnectedEnabledPass(
+  const std::vector<RenderPassPtr> &_renderPasses,
+  Ogre::CompositorWorkspace *_workspace)
+{
+  if (!_workspace)
+    return false;
+
+  CreateEnabledRenderPasses(_renderPasses);
+  for (const auto &pass : _renderPasses)
+  {
+    const std::string nodeName = dynamic_cast<Ogre2RenderPass *>(
+      pass.get())->OgreCompositorNodeDefinitionName();
+    if (pass->IsEnabled() && !nodeName.empty() &&
+        !_workspace->findNodeNoThrow(nodeName))
+    {
+      return true;
+    }
+  }
+  return false;
+}
 
 //////////////////////////////////////////////////
 Ogre2WideAngleCamera::Ogre2WideAngleCamera() :
@@ -486,6 +524,7 @@ void Ogre2WideAngleCamera::CreateStitchWorkspaceDefinition()
 
   const IdString stitchPassNodeName = "WideAngleCameraFinalPass";
 
+  CreateEnabledRenderPasses(this->dataPtr->finalStitchRenderPasses);
   const uint32_t tempStitchTextureChannel = this->TempStitchTextureChannel();
 
   workDef->connectExternal(0, stitchPassNodeName, tempStitchTextureChannel);
@@ -505,6 +544,8 @@ void Ogre2WideAngleCamera::CreateStitchWorkspaceDefinition()
     if (ogre2RenderPass->IsEnabled())
     {
       ogre2RenderPass->CreateRenderPass();
+      if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+        continue;
       IdString currNode = ogre2RenderPass->OgreCompositorNodeDefinitionName();
       workDef->connect(prevNode, currNode);
       prevNode = currNode;
@@ -598,7 +639,12 @@ uint32_t Ogre2WideAngleCamera::TempStitchTextureChannel() const
   uint32_t enabledPasses = 0u;
   for (const auto &pass : this->dataPtr->finalStitchRenderPasses)
   {
-    if (pass->IsEnabled())
+    // only passes with a compositor node get connected. Callers create the
+    // enabled passes before asking for the channel.
+    Ogre2RenderPass *ogre2RenderPass =
+      dynamic_cast<Ogre2RenderPass *>(pass.get());
+    if (pass->IsEnabled() &&
+        !ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
     {
       ++enabledPasses;
     }
@@ -708,6 +754,8 @@ void Ogre2WideAngleCamera::CreateWorkspaceDefinition(bool _withMsaa)
       if (ogre2RenderPass->IsEnabled())
       {
         ogre2RenderPass->CreateRenderPass();
+        if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+          continue;
         IdString currNode = ogre2RenderPass->OgreCompositorNodeDefinitionName();
         workDef->connect(prevNode, currNode);
         prevNode = currNode;
@@ -798,11 +846,33 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
   using namespace Ogre;
   bool updateConnection = false;
 
+  // A pass that was disabled when the workspaces were created was never
+  // connected, so it has no node in them. If it is enabled now, recreate
+  // the workspaces the same way AddRenderPass() does.
+  if (HasUnconnectedEnabledPass(this->dataPtr->renderPasses,
+                                this->dataPtr->ogreCompositorWorkspace[0]))
+  {
+    this->DestroyFacesWorkspaces();
+    const uint8_t msaa =
+      Ogre2RenderTarget::TargetFSAA(static_cast<uint8_t>(this->antiAliasing));
+    this->CreateFacesWorkspaces(msaa > 1u);
+  }
+  if (HasUnconnectedEnabledPass(this->dataPtr->finalStitchRenderPasses,
+                                this->dataPtr->ogreCompositorFinalPass))
+  {
+    this->DestroyStitchWorkspace();
+    this->CreateStitchWorkspace();
+  }
+
   // set node instance to render pass and update enabled state
   for (const auto &pass : this->dataPtr->renderPasses)
   {
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
+
+    // passes without a node (e.g. nothing to do) are never connected
+    if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+      continue;
 
     const IdString currNode =
       ogre2RenderPass->OgreCompositorNodeDefinitionName();
@@ -822,9 +892,10 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
       //
       // Note: We assume ogre2RenderPass->OgreCompositorNodeDefinitionName
       // returns the same name (given the same ogre2RenderPass ptr)
-      GZ_ASSERT(node,
-                "This can't be possible. "
-                "RemoveRenderPass() should've destroyed the workspace.");
+      // The pass was disabled when the workspace was created and is still
+      // disabled (enabled ones were handled above), so it is not connected.
+      if (!node)
+        continue;
 
       if (node->getEnabled() != ogre2RenderPass->IsEnabled())
       {
@@ -838,6 +909,10 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
   {
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
+
+    // passes without a node (e.g. nothing to do) are never connected
+    if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+      continue;
 
     const IdString currNode =
       ogre2RenderPass->OgreCompositorNodeDefinitionName();
@@ -854,9 +929,10 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
     //
     // Note: We assume ogre2RenderPass->OgreCompositorNodeDefinitionName
     // returns the same name (given the same ogre2RenderPass ptr)
-    GZ_ASSERT(node,
-              "This can't be possible. "
-              "RemoveRenderPass() should've destroyed the workspace.");
+    // The pass was disabled when the workspace was created and is still
+    // disabled (enabled ones were handled above), so it is not connected.
+    if (!node)
+      continue;
 
     if (node->getEnabled() != ogre2RenderPass->IsEnabled())
     {
@@ -904,6 +980,8 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
       if (ogre2RenderPass->IsEnabled())
       {
         ogre2RenderPass->CreateRenderPass();
+        if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+          continue;
         IdString currNode = ogre2RenderPass->OgreCompositorNodeDefinitionName();
         workDef->connect(prevNode, currNode);
         prevNode = currNode;
@@ -945,6 +1023,8 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
       if (ogre2RenderPass->IsEnabled())
       {
         ogre2RenderPass->CreateRenderPass();
+        if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+          continue;
         IdString currNode = ogre2RenderPass->OgreCompositorNodeDefinitionName();
         workDef->connect(prevNode, currNode);
         prevNode = currNode;

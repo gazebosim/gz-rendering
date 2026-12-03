@@ -158,6 +158,34 @@ void OgreWideAngleCamera::DestroyRenderTexture()
 }
 
 //////////////////////////////////////////////////
+void OgreWideAngleCamera::SetNearClipPlane(const double _near)
+{
+  BaseWideAngleCamera::SetNearClipPlane(_near);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setNearClipDistance(
+          static_cast<Ogre::Real>(this->nearClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
+void OgreWideAngleCamera::SetFarClipPlane(const double _far)
+{
+  BaseWideAngleCamera::SetFarClipPlane(_far);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setFarClipDistance(
+          static_cast<Ogre::Real>(this->farClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
 void OgreWideAngleCamera::PreRender()
 {
   GZ_PROFILE("OgreWireBox::PreRender");
@@ -457,10 +485,10 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
   double vfov = 2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio);
   this->dataPtr->ogreCamera->setAspectRatio(ratio);
   // Setting the fov is likely not necessary for the ogreCamera but
-  // clamp to max fov supported by ogre to avoid issues with building the
-  // frustum
+  // clamp strictly below pi in float precision to avoid invalid frustum
+  // extents (tan(float(GZ_PI) / 2) is negative)
   this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(
-      Ogre::Real(std::clamp(vfov, 0.0, GZ_PI))));
+      static_cast<Ogre::Real>(std::clamp(vfov, 1e-4, GZ_PI - 1e-4))));
 
   // create the env cameras and textures
   this->CreateEnvCameras();

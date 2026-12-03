@@ -751,7 +751,7 @@ TEST_F(WideAngleCameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ClipPlanes))
   ASSERT_NE(nullptr, camera);
   camera->SetImageWidth(width);
   camera->SetImageHeight(height);
-  camera->SetHFOV(3.14);
+  camera->SetHFOV(GZ_PI);
   camera->SetNearClipPlane(0.5);
   camera->SetFarClipPlane(10.0);
   scene->RootVisual()->AddChild(camera);

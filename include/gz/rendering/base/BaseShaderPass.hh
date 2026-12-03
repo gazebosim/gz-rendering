@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -61,15 +62,38 @@ namespace gz
       public: std::string FragmentShader() const override;
 
       // Documentation inherited.
+      public: ShaderParamsPtr VertexShaderParams() override;
+
+      // Documentation inherited.
       public: ShaderParamsPtr FragmentShaderParams() override;
 
       // Documentation inherited.
-      public: bool SetTexture(const void *_data, unsigned int _width,
-          unsigned int _height, PixelFormat _format) override;
+      public: bool SetTexture(const std::string &_name, const void *_data,
+          unsigned int _width, unsigned int _height, PixelFormat _format)
+          override;
 
       // Documentation inherited.
       public: void SetPreRenderCallback(PreRenderCallback _callback)
           override;
+
+      /// \brief A texture, as SetTexture got it
+      protected: struct Texture
+      {
+        /// \brief Texels
+        std::vector<std::uint8_t> data;
+
+        /// \brief Texels across
+        unsigned int width = 0u;
+
+        /// \brief Texels down
+        unsigned int height = 0u;
+
+        /// \brief Format
+        PixelFormat format = PF_UNKNOWN;
+
+        /// \brief Whether it changed since it was uploaded
+        bool dirty = false;
+      };
 
       /// \brief Path of the vertex shader, empty for the full screen one.
       protected: std::string vertexPath;
@@ -77,23 +101,14 @@ namespace gz
       /// \brief Path of the fragment shader.
       protected: std::string fragmentPath;
 
+      /// \brief The vertex shader's uniforms.
+      protected: ShaderParamsPtr vertexParams;
+
       /// \brief The fragment shader's uniforms.
       protected: ShaderParamsPtr fragmentParams;
 
-      /// \brief The data texture's texels, as SetTexture got them.
-      protected: std::vector<std::uint8_t> textureData;
-
-      /// \brief Texels across the data texture.
-      protected: unsigned int textureWidth = 0u;
-
-      /// \brief Texels down the data texture.
-      protected: unsigned int textureHeight = 0u;
-
-      /// \brief The data texture's format.
-      protected: PixelFormat textureFormat = PF_UNKNOWN;
-
-      /// \brief Whether the data texture changed since it was uploaded.
-      protected: bool textureDirty = false;
+      /// \brief The textures, by the name of their sampler in the shader.
+      protected: std::map<std::string, Texture> textures;
 
       /// \brief Called right before each frame.
       protected: PreRenderCallback preRenderCallback;
@@ -104,7 +119,8 @@ namespace gz
     //////////////////////////////////////////////////
     template <class T>
     BaseShaderPass<T>::BaseShaderPass()
-      : fragmentParams(std::make_shared<ShaderParams>())
+      : vertexParams(std::make_shared<ShaderParams>()),
+        fragmentParams(std::make_shared<ShaderParams>())
     {
     }
 
@@ -139,6 +155,13 @@ namespace gz
 
     //////////////////////////////////////////////////
     template <class T>
+    ShaderParamsPtr BaseShaderPass<T>::VertexShaderParams()
+    {
+      return this->vertexParams;
+    }
+
+    //////////////////////////////////////////////////
+    template <class T>
     ShaderParamsPtr BaseShaderPass<T>::FragmentShaderParams()
     {
       return this->fragmentParams;
@@ -146,9 +169,13 @@ namespace gz
 
     //////////////////////////////////////////////////
     template <class T>
-    bool BaseShaderPass<T>::SetTexture(const void *_data,
-        unsigned int _width, unsigned int _height, PixelFormat _format)
+    bool BaseShaderPass<T>::SetTexture(const std::string &_name,
+        const void *_data, unsigned int _width, unsigned int _height,
+        PixelFormat _format)
     {
+      // inputTexture is the image so far, set by the engine
+      if (_name.empty() || _name == "inputTexture")
+        return false;
       if (!_data || _width == 0u || _height == 0u)
         return false;
       if (_format != PF_L8 && _format != PF_R8G8B8A8 &&
@@ -158,12 +185,13 @@ namespace gz
       }
       const std::size_t size = static_cast<std::size_t>(_width) * _height *
           PixelUtil::BytesPerPixel(_format);
-      this->textureData.resize(size);
-      std::memcpy(this->textureData.data(), _data, size);
-      this->textureWidth = _width;
-      this->textureHeight = _height;
-      this->textureFormat = _format;
-      this->textureDirty = true;
+      Texture &texture = this->textures[_name];
+      texture.data.resize(size);
+      std::memcpy(texture.data.data(), _data, size);
+      texture.width = _width;
+      texture.height = _height;
+      texture.format = _format;
+      texture.dirty = true;
       return true;
     }
 

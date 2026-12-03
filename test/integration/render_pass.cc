@@ -889,7 +889,7 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(LensFlareWideAnglePass))
 }
 
 /////////////////////////////////////////////////
-// A pass with shaders of the user's: its uniforms, its data texture and its
+// A pass with shaders of the user's: its uniforms, its textures and its
 // callback reach the image, and shaders that are missing or do not compile
 // disable the pass instead of failing the camera.
 TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ShaderPass))
@@ -956,12 +956,16 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ShaderPass))
   EXPECT_EQ((std::array<int, 3>{{255, 0, 0}}), at(kSize / 2, kSize / 2));
   EXPECT_EQ(2, frames);
 
-  // The data texture: green on the left, blue on the right
+  // One texture: green on the left, blue on the right
   tint.UpdateBuffer(none);
   const unsigned char texels[8] = {0, 255, 0, 255, 0, 0, 255, 255};
-  EXPECT_FALSE(pass->SetTexture(nullptr, 2, 1, PF_R8G8B8A8));
-  EXPECT_FALSE(pass->SetTexture(texels, 2, 1, PF_R8G8B8));
-  ASSERT_TRUE(pass->SetTexture(texels, 2, 1, PF_R8G8B8A8));
+  EXPECT_FALSE(pass->SetTexture("dataTexture", nullptr, 2, 1, PF_R8G8B8A8));
+  EXPECT_FALSE(pass->SetTexture("dataTexture", texels, 2, 1, PF_R8G8B8));
+  EXPECT_FALSE(pass->SetTexture("", texels, 2, 1, PF_R8G8B8A8));
+  EXPECT_FALSE(pass->SetTexture("inputTexture", texels, 2, 1, PF_R8G8B8A8));
+  // A texture the shader does not have: warned about, not fatal
+  EXPECT_TRUE(pass->SetTexture("noTexture", texels, 2, 1, PF_R8G8B8A8));
+  ASSERT_TRUE(pass->SetTexture("dataTexture", texels, 2, 1, PF_R8G8B8A8));
   camera->Capture(image);
   const auto left = at(kSize / 4, kSize / 2);
   const auto right = at(3 * kSize / 4, kSize / 2);
@@ -971,6 +975,23 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ShaderPass))
   EXPECT_LT(right[0], 10);
   EXPECT_LT(right[1], 60);
   EXPECT_GT(right[2], 200);
+
+  // A second texture, of another size and format, next to the first
+  const float gray[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  ASSERT_TRUE(pass->SetTexture("maskTexture", gray, 2, 2, PF_FLOAT32_R));
+  camera->Capture(image);
+  EXPECT_TRUE(pass->IsEnabled());
+  EXPECT_EQ((std::array<int, 3>{{255, left[1], left[2]}}),
+            at(kSize / 4, kSize / 2));
+  EXPECT_EQ((std::array<int, 3>{{255, right[1], right[2]}}),
+            at(3 * kSize / 4, kSize / 2));
+
+  // Changing one leaves the other as it was
+  const unsigned char zero = 0;
+  ASSERT_TRUE(pass->SetTexture("maskTexture", &zero, 1, 1, PF_L8));
+  camera->Capture(image);
+  EXPECT_EQ(left, at(kSize / 4, kSize / 2));
+  EXPECT_EQ(right, at(3 * kSize / 4, kSize / 2));
 
   // Set from the callback, for the frame it is called for
   pass->SetPreRenderCallback([&](const CameraPtr &_camera)
@@ -982,6 +1003,27 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ShaderPass))
   EXPECT_EQ(black, at(kSize / 4, kSize / 2));
   pass->SetPreRenderCallback(nullptr);
   camera->RemoveRenderPass(pass);
+
+  // Uniforms of the vertex shader: the fragment shader draws its colour
+  ShaderPassPtr vertex = std::dynamic_pointer_cast<ShaderPass>(
+      rpSystem->Create<ShaderPass>());
+  vertex->SetShaders(common::joinPaths(programs, "shader_pass_vs.glsl"),
+      common::joinPaths(programs, "shader_pass_color_fs.glsl"));
+  auto &color = (*vertex->VertexShaderParams())["color"];
+  color.InitializeBuffer(3);
+  float green[3] = {0.0f, 1.0f, 0.0f};
+  color.UpdateBuffer(green);
+  (*vertex->VertexShaderParams())["scale"] = 1.0f;
+  // A uniform the shader does not have: warned about, not fatal
+  (*vertex->VertexShaderParams())["nothing"] = 2.0f;
+  camera->AddRenderPass(vertex);
+  camera->Capture(image);
+  EXPECT_TRUE(vertex->IsEnabled());
+  EXPECT_EQ((std::array<int, 3>{{0, 255, 0}}), at(kSize / 2, kSize / 2));
+  (*vertex->VertexShaderParams())["scale"] = 0.0f;
+  camera->Capture(image);
+  EXPECT_EQ(black, at(kSize / 2, kSize / 2));
+  camera->RemoveRenderPass(vertex);
 
   // A shader that is missing: the pass is disabled and the camera renders
   // without it

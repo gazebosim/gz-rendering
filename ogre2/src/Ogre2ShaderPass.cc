@@ -19,6 +19,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -49,6 +50,7 @@
 #include <OgrePass.h>
 #include <OgrePixelFormatGpu.h>
 #include <OgreRenderSystem.h>
+#include <OgreRenderSystemCapabilities.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreRoot.h>
 #include <OgreStagingTexture.h>
@@ -71,20 +73,33 @@ class gz::rendering::Ogre2ShaderPassPrivate
   public: Ogre::HighLevelGpuProgramPtr vertexProgram;
   public: Ogre::HighLevelGpuProgramPtr fragmentProgram;
 
-  /// \brief The data texture, and the unit that samples it
-  public: Ogre::TextureGpu *texture = nullptr;
-  public: Ogre::TextureUnitState *unit = nullptr;
+  /// \brief A texture on the GPU
+  public: struct GpuTexture
+  {
+    /// \brief The texture, created on the first frame
+    Ogre::TextureGpu *texture = nullptr;
 
-  /// \brief The texture's size and format as created
-  public: unsigned int textureWidth = 0u;
-  public: unsigned int textureHeight = 0u;
-  public: PixelFormat textureFormat = PF_UNKNOWN;
+    /// \brief The unit that samples it
+    Ogre::TextureUnitState *unit = nullptr;
+
+    /// \brief The texture's size and format as created
+    unsigned int width = 0u;
+    unsigned int height = 0u;
+    PixelFormat format = PF_UNKNOWN;
+  };
+
+  /// \brief The textures, by the name of their sampler in the shader
+  public: std::map<std::string, GpuTexture> textures;
 
   /// \brief Set when the pass gave up: its error is logged once
   public: bool failed = false;
 
-  /// \brief Parameters already warned about
-  public: std::set<std::string> warned;
+  /// \brief Parameters of each shader already warned about
+  public: std::set<std::string> vertexWarned;
+  public: std::set<std::string> fragmentWarned;
+
+  /// \brief Textures already warned about
+  public: std::set<std::string> textureWarned;
 
   /// \brief Whether Ogre found a shader of this pass not to compile, when
   /// it first drew it.
@@ -163,6 +178,87 @@ Ogre::HighLevelGpuProgramPtr MakeProgram(const std::string &_name,
   }
   return program;
 }
+
+/// \brief Set a shader's uniforms.
+/// \param[in] _params The values to set.
+/// \param[in] _ogreParams The shader's uniforms.
+/// \param[in] _shader What the shader is called in a warning.
+/// \param[in,out] _warned Uniforms already warned about.
+void ApplyParams(const ShaderParams &_params,
+    const Ogre::GpuProgramParametersSharedPtr &_ogreParams,
+    const std::string &_shader, std::set<std::string> &_warned)
+{
+  for (const auto &[uniform, param] : _params)
+  {
+    if (!_ogreParams->_findNamedConstantDefinition(uniform))
+    {
+      if (_warned.insert(uniform).second)
+      {
+        gzwarn << "ShaderPass: the " << _shader << " shader has no uniform ["
+               << uniform << "]\n";
+      }
+      continue;
+    }
+    if (ShaderParam::PARAM_FLOAT == param.Type())
+    {
+      float value;
+      param.Value(&value);
+      _ogreParams->setNamedConstant(uniform, value);
+    }
+    else if (ShaderParam::PARAM_INT == param.Type())
+    {
+      int value;
+      param.Value(&value);
+      _ogreParams->setNamedConstant(uniform, value);
+    }
+    else if (ShaderParam::PARAM_FLOAT_BUFFER == param.Type())
+    {
+      std::shared_ptr<void> buffer;
+      param.Buffer(buffer);
+      _ogreParams->setNamedConstant(uniform,
+          reinterpret_cast<float *>(buffer.get()), param.Count(), 1u);
+    }
+    else if (ShaderParam::PARAM_INT_BUFFER == param.Type())
+    {
+      std::shared_ptr<void> buffer;
+      param.Buffer(buffer);
+      _ogreParams->setNamedConstant(uniform,
+          reinterpret_cast<int *>(buffer.get()), param.Count(), 1u);
+    }
+    else if (_warned.insert(uniform).second)
+    {
+      gzwarn << "ShaderPass: [" << uniform << "] is of a type a shader "
+             << "pass does not set; use SetTexture for a texture\n";
+    }
+  }
+}
+
+/// \brief Upload a texture's texels.
+/// \param[in] _data Rows of texels, top first, tightly packed.
+/// \param[in] _width Texels across.
+/// \param[in] _height Texels down.
+/// \param[in] _format Their format.
+/// \param[in] _texture The texture, resident.
+void Upload(const std::uint8_t *_data, unsigned int _width,
+    unsigned int _height, PixelFormat _format, Ogre::TextureGpu *_texture)
+{
+  auto *manager = Ogre::Root::getSingleton().getRenderSystem()
+      ->getTextureGpuManager();
+  const Ogre::PixelFormatGpu format = OgreFormat(_format);
+  Ogre::StagingTexture *staging = manager->getStagingTexture(
+      _width, _height, 1u, 1u, format);
+  staging->startMapRegion();
+  Ogre::TextureBox box = staging->mapRegion(_width, _height, 1u, 1u, format);
+  const std::size_t rowBytes = static_cast<std::size_t>(_width) *
+      PixelUtil::BytesPerPixel(_format);
+  for (unsigned int row = 0; row < _height; ++row)
+    std::memcpy(box.at(0, row, 0), _data + row * rowBytes, rowBytes);
+  staging->stopMapRegion();
+  staging->upload(box, _texture, 0u);
+  manager->removeStagingTexture(staging);
+  if (!_texture->isDataReady())
+    _texture->notifyDataIsReady();
+}
 }  // namespace
 
 //////////////////////////////////////////////////
@@ -186,16 +282,20 @@ void Ogre2ShaderPass::Destroy()
   try
   {
     // The material, which samples the texture, first
-    this->dataPtr->unit = nullptr;
+    for (auto &entry : this->dataPtr->textures)
+      entry.second.unit = nullptr;
     if (this->dataPtr->material)
       Ogre::MaterialManager::getSingleton().remove(this->dataPtr->material);
     this->dataPtr->material.reset();
-    if (this->dataPtr->texture)
+    for (auto &entry : this->dataPtr->textures)
     {
-      Ogre::Root::getSingleton().getRenderSystem()->getTextureGpuManager()
-          ->destroyTexture(this->dataPtr->texture);
+      if (entry.second.texture)
+      {
+        Ogre::Root::getSingleton().getRenderSystem()->getTextureGpuManager()
+            ->destroyTexture(entry.second.texture);
+      }
     }
-    this->dataPtr->texture = nullptr;
+    this->dataPtr->textures.clear();
     auto &programs = Ogre::HighLevelGpuProgramManager::getSingleton();
     for (auto *program : {&this->dataPtr->vertexProgram,
                           &this->dataPtr->fragmentProgram})
@@ -238,107 +338,60 @@ void Ogre2ShaderPass::PreRender(const CameraPtr &_camera)
     if (!this->dataPtr->material)
       return;
 
-    // The data texture: created again when its size or format changed
-    if (this->textureDirty)
+    // The textures: created again when their size or format changed
+    for (auto &[sampler, texture] : this->textures)
     {
-      auto *manager = Ogre::Root::getSingleton().getRenderSystem()
-          ->getTextureGpuManager();
-      if (!this->dataPtr->texture ||
-          this->dataPtr->textureWidth != this->textureWidth ||
-          this->dataPtr->textureHeight != this->textureHeight ||
-          this->dataPtr->textureFormat != this->textureFormat)
+      if (!texture.dirty)
+        continue;
+      auto it = this->dataPtr->textures.find(sampler);
+      if (it == this->dataPtr->textures.end())
       {
-        Ogre::TextureGpu *old = this->dataPtr->texture;
+        if (this->dataPtr->textureWarned.insert(sampler).second)
+        {
+          gzwarn << "ShaderPass: the fragment shader has no sampler2D ["
+                 << sampler << "]\n";
+        }
+        texture.dirty = false;
+        continue;
+      }
+      auto &gpu = it->second;
+      if (!gpu.texture || gpu.width != texture.width ||
+          gpu.height != texture.height || gpu.format != texture.format)
+      {
+        auto *manager = Ogre::Root::getSingleton().getRenderSystem()
+            ->getTextureGpuManager();
+        Ogre::TextureGpu *old = gpu.texture;
         static int textureCounter = 0;
-        this->dataPtr->texture = manager->createTexture(
+        gpu.texture = manager->createTexture(
             "ShaderPassData_" + std::to_string(textureCounter++),
             Ogre::GpuPageOutStrategy::SaveToSystemRam,
             Ogre::TextureFlags::ManualTexture, Ogre::TextureTypes::Type2D);
-        this->dataPtr->texture->setResolution(this->textureWidth,
-                                              this->textureHeight);
-        this->dataPtr->texture->setNumMipmaps(1u);
-        this->dataPtr->texture->setPixelFormat(
-            OgreFormat(this->textureFormat));
-        this->dataPtr->texture->scheduleTransitionTo(
-            Ogre::GpuResidency::Resident);
-        this->dataPtr->unit->setTexture(this->dataPtr->texture);
+        gpu.texture->setResolution(texture.width, texture.height);
+        gpu.texture->setNumMipmaps(1u);
+        gpu.texture->setPixelFormat(OgreFormat(texture.format));
+        gpu.texture->scheduleTransitionTo(Ogre::GpuResidency::Resident);
+        gpu.unit->setTexture(gpu.texture);
         if (old)
           manager->destroyTexture(old);
-        this->dataPtr->textureWidth = this->textureWidth;
-        this->dataPtr->textureHeight = this->textureHeight;
-        this->dataPtr->textureFormat = this->textureFormat;
+        gpu.width = texture.width;
+        gpu.height = texture.height;
+        gpu.format = texture.format;
       }
-      const Ogre::PixelFormatGpu format = OgreFormat(this->textureFormat);
-      Ogre::StagingTexture *staging = manager->getStagingTexture(
-          this->textureWidth, this->textureHeight, 1u, 1u, format);
-      staging->startMapRegion();
-      Ogre::TextureBox box = staging->mapRegion(this->textureWidth,
-          this->textureHeight, 1u, 1u, format);
-      const std::size_t rowBytes = static_cast<std::size_t>(
-          this->textureWidth) * PixelUtil::BytesPerPixel(this->textureFormat);
-      for (unsigned int row = 0; row < this->textureHeight; ++row)
-      {
-        std::memcpy(box.at(0, row, 0),
-            this->textureData.data() + row * rowBytes, rowBytes);
-      }
-      staging->stopMapRegion();
-      staging->upload(box, this->dataPtr->texture, 0u);
-      manager->removeStagingTexture(staging);
-      if (!this->dataPtr->texture->isDataReady())
-        this->dataPtr->texture->notifyDataIsReady();
-      this->textureDirty = false;
+      Upload(texture.data.data(), texture.width, texture.height,
+          texture.format, gpu.texture);
+      texture.dirty = false;
     }
 
-    // The fragment shader's uniforms, every frame: a parameter changed
-    // through a reference kept to it does not mark the set as changed
-    {
-      auto params = this->dataPtr->material->getTechnique(0u)->getPass(0u)
-          ->getFragmentProgramParameters();
-      for (const auto &[uniform, param] : *this->fragmentParams)
-      {
-        if (!params->_findNamedConstantDefinition(uniform))
-        {
-          if (this->dataPtr->warned.insert(uniform).second)
-          {
-            gzwarn << "ShaderPass: the fragment shader has no uniform ["
-                   << uniform << "]\n";
-          }
-          continue;
-        }
-        if (ShaderParam::PARAM_FLOAT == param.Type())
-        {
-          float value;
-          param.Value(&value);
-          params->setNamedConstant(uniform, value);
-        }
-        else if (ShaderParam::PARAM_INT == param.Type())
-        {
-          int value;
-          param.Value(&value);
-          params->setNamedConstant(uniform, value);
-        }
-        else if (ShaderParam::PARAM_FLOAT_BUFFER == param.Type())
-        {
-          std::shared_ptr<void> buffer;
-          param.Buffer(buffer);
-          params->setNamedConstant(uniform,
-              reinterpret_cast<float *>(buffer.get()), param.Count(), 1u);
-        }
-        else if (ShaderParam::PARAM_INT_BUFFER == param.Type())
-        {
-          std::shared_ptr<void> buffer;
-          param.Buffer(buffer);
-          params->setNamedConstant(uniform,
-              reinterpret_cast<int *>(buffer.get()), param.Count(), 1u);
-        }
-        else if (this->dataPtr->warned.insert(uniform).second)
-        {
-          gzwarn << "ShaderPass: [" << uniform << "] is of a type a shader "
-                 << "pass does not set; use the data texture\n";
-        }
-      }
-      this->fragmentParams->ClearDirty();
-    }
+    // The shaders' uniforms, every frame: a parameter changed through a
+    // reference kept to it does not mark the set as changed
+    Ogre::Pass *pass =
+        this->dataPtr->material->getTechnique(0u)->getPass(0u);
+    ApplyParams(*this->vertexParams, pass->getVertexProgramParameters(),
+        "vertex", this->dataPtr->vertexWarned);
+    this->vertexParams->ClearDirty();
+    ApplyParams(*this->fragmentParams, pass->getFragmentProgramParameters(),
+        "fragment", this->dataPtr->fragmentWarned);
+    this->fragmentParams->ClearDirty();
   }
   catch (const std::exception &_e)
   {
@@ -392,18 +445,34 @@ void Ogre2ShaderPass::CreateRenderPass()
     samplerblock.setFiltering(Ogre::TFO_BILINEAR);
     // Unit 0: the image so far, set by the compositor
     pass->createTextureUnitState()->setSamplerblock(samplerblock);
-    // Unit 1: the data texture, created on the first frame
-    this->dataPtr->unit = pass->createTextureUnitState();
-    this->dataPtr->unit->setSamplerblock(samplerblock);
     auto fsParams = pass->getFragmentProgramParameters();
     if (fsParams->_findNamedConstantDefinition("inputTexture"))
       fsParams->setNamedConstant("inputTexture", 0);
-    if (fsParams->_findNamedConstantDefinition("dataTexture"))
-      fsParams->setNamedConstant("dataTexture", 1);
-    if (this->textureData.empty())
+    // Units 1 and up: the other samplers of the shader. Their textures are
+    // created on the first frame
+    const auto *capabilities = Ogre2RenderEngine::Instance()->OgreRoot()
+        ->getRenderSystem()->getCapabilities();
+    int unit = 1;
+    for (const auto &[sampler, definition] :
+         fsParams->getConstantDefinitions().map)
     {
-      const std::uint8_t zero[4] = {0u, 0u, 0u, 0u};
-      this->SetTexture(zero, 1u, 1u, PF_R8G8B8A8);
+      if (definition.constType != Ogre::GCT_SAMPLER2D ||
+          definition.arraySize != 1u || sampler == "inputTexture" ||
+          sampler.find('[') != std::string::npos)
+      {
+        continue;
+      }
+      if (unit >= capabilities->getNumTextureUnits())
+        throw std::runtime_error("the fragment shader has too many textures");
+      auto *unitState = pass->createTextureUnitState();
+      unitState->setSamplerblock(samplerblock);
+      this->dataPtr->textures[sampler].unit = unitState;
+      fsParams->setNamedConstant(sampler, unit++);
+      if (this->textures.find(sampler) == this->textures.end())
+      {
+        const std::uint8_t zero[4] = {0u, 0u, 0u, 0u};
+        this->SetTexture(sampler, zero, 1u, 1u, PF_R8G8B8A8);
+      }
     }
     this->dataPtr->material->load();
 

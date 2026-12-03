@@ -18,7 +18,7 @@
 #version ogre_glsl_ver_330
 
 // A shader pass for the tests: the image so far, plus the data texture
-// times a gain, plus a tint.
+// times a gain, plus a tint, plus the mask texture in red.
 
 in block
 {
@@ -27,6 +27,7 @@ in block
 
 uniform sampler2D inputTexture;
 uniform sampler2D dataTexture;
+uniform sampler2D maskTexture;
 uniform vec3 tint;
 uniform float gain;
 
@@ -36,5 +37,7 @@ void main()
 {
   vec4 image = texture(inputTexture, inPs.uv0);
   vec4 data = texture(dataTexture, inPs.uv0);
-  fragColor = vec4(image.rgb + gain * data.rgb + tint, 1.0);
+  float mask = texture(maskTexture, inPs.uv0).r;
+  fragColor = vec4(image.rgb + gain * data.rgb + tint +
+      vec3(mask, 0.0, 0.0), 1.0);
 }

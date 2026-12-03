@@ -37,21 +37,22 @@ namespace gz
     /// \brief A render pass that runs shaders of the user's on the image
     /// the passes before it left, as a full screen quad.
     ///
-    /// The fragment shader reads two textures:
+    /// The fragment shader reads these textures:
     ///  * `inputTexture`: the image so far;
-    ///  * `dataTexture`: a texture the user sets from memory with
-    ///    SetTexture, such as a map of what to draw over the image. A 1x1
-    ///    texture of zeros until it is set.
+    ///  * any other `sampler2D` uniform it declares: a texture the user sets
+    ///    from memory with SetTexture, by the uniform's name, such as a map
+    ///    of what to draw over the image. A 1x1 texture of zeros until it is
+    ///    set. Arrays of samplers are not supported.
     /// The vertex shader's interpolated texture coordinates are `uv0`, and
     /// it gets the `worldViewProj` matrix. Without a vertex shader of the
     /// user's, gz-rendering's own full screen one is used, which passes
     /// `uv0` to the fragment shader in a block named `inPs`.
     ///
-    /// The shaders are GLSL for OpenGL. Uniforms of the fragment shader are
-    /// set with FragmentShaderParams, as a material's; a callback set with
-    /// SetPreRenderCallback is called right before each frame of a camera
-    /// the pass is on, on the render thread, to update them, or the
-    /// texture, for that frame.
+    /// The shaders are GLSL for OpenGL. Their uniforms are set with
+    /// VertexShaderParams and FragmentShaderParams, as a material's; a
+    /// callback set with SetPreRenderCallback is called right before each
+    /// frame of a camera the pass is on, on the render thread, to update
+    /// them, or the textures, for that frame.
     ///
     /// A shader file that cannot be read disables the pass, with an error.
     /// With ogre2, a shader that does not compile throws from the first
@@ -88,27 +89,38 @@ namespace gz
       /// \return The path.
       public: virtual std::string FragmentShader() const = 0;
 
+      /// \brief The uniforms of the vertex shader, set before each frame.
+      /// Float, int and buffer parameters are supported; a name the shader
+      /// does not have is warned about once.
+      /// \return The parameters.
+      public: virtual ShaderParamsPtr VertexShaderParams() = 0;
+
       /// \brief The uniforms of the fragment shader, set before each
       /// frame. Float, int and buffer parameters are supported; a name the
       /// shader does not have is warned about once.
       /// \return The parameters.
       public: virtual ShaderParamsPtr FragmentShaderParams() = 0;
 
-      /// \brief Set the data texture from memory. The data is copied, and
-      /// the texture is uploaded before the next frame.
+      /// \brief Set one of the fragment shader's textures from memory. The
+      /// data is copied, and the texture is uploaded before the next frame.
+      /// Call once per texture. A name the shader does not have is warned
+      /// about once.
+      /// \param[in] _name Name of the `sampler2D` uniform in the fragment
+      /// shader.
       /// \param[in] _data Rows of texels, top first, tightly packed.
       /// \param[in] _width Texels across.
       /// \param[in] _height Texels down.
       /// \param[in] _format One of PF_L8, PF_R8G8B8A8, PF_FLOAT32_R and
       /// PF_FLOAT32_RGBA.
-      /// \return False, and nothing changed, for a null pointer, a zero
-      /// size or another format.
-      public: virtual bool SetTexture(const void *_data, unsigned int _width,
-          unsigned int _height, PixelFormat _format) = 0;
+      /// \return False, and nothing changed, for an empty name,
+      /// `inputTexture`, a null pointer, a zero size or another format.
+      public: virtual bool SetTexture(const std::string &_name,
+          const void *_data, unsigned int _width, unsigned int _height,
+          PixelFormat _format) = 0;
 
       /// \brief Set a function called right before each frame a camera
       /// renders with this pass, on the render thread, whether the pass is
-      /// enabled or not: what it changes (the parameters, the texture) is
+      /// enabled or not: what it changes (the parameters, the textures) is
       /// used for that frame. Enabling or disabling the pass from it takes
       /// effect from the next frame.
       /// \param[in] _callback The function, or an empty one for none.

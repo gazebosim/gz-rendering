@@ -651,6 +651,7 @@ TEST_F(WideAngleCameraTest,
       return camera;
     camera->SetImageWidth(width);
     camera->SetImageHeight(height);
+    // At 180 degrees, Ogre's perspective camera used to invert its bounds.
     camera->SetHFOV(GZ_PI);
     _scene->RootVisual()->AddChild(camera);
 

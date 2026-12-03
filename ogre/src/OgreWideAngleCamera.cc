@@ -458,13 +458,14 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
   double ratio = static_cast<double>(this->ImageWidth()) /
                  static_cast<double>(this->ImageHeight());
 
-  double vfov = 2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio);
   this->dataPtr->ogreCamera->setAspectRatio(ratio);
-  // Setting the fov is likely not necessary for the ogreCamera but
-  // clamp to max fov supported by ogre to avoid issues with building the
-  // frustum
-  this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(
-      Ogre::Real(std::clamp(vfov, 0.0, GZ_PI))));
+
+  // The lens shader uses the full HFOV. Keep the dummy camera's default
+  // projection if the angle rounds to zero or pi in Ogre's precision.
+  const auto vfov = static_cast<Ogre::Real>(
+      2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio));
+  if (vfov > 0 && vfov < Ogre::Math::PI)
+    this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(vfov));
 
   // create the env cameras and textures
   this->CreateEnvCameras();

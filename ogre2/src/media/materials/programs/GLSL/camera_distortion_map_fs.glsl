@@ -30,7 +30,8 @@ vulkan_layout( ogre_t0 ) uniform texture2D RT;
 // Mapping of distorted to undistorted uv coordinates.
 vulkan_layout( ogre_t1 ) uniform texture2D distortionMap;
 
-vulkan( layout( ogre_s0 ) uniform sampler texSampler );
+vulkan( layout( ogre_s0 ) uniform sampler rtSampler );
+vulkan( layout( ogre_s1 ) uniform sampler distortionMapSampler );
 
 vulkan( layout( ogre_P0 ) uniform Params { )
   // Scale the input texture if necessary to crop black border
@@ -52,10 +53,10 @@ void main()
 {
   vec2 scaleCenter = vec2(0.5, 0.5);
   vec2 inputUV = (inPs.uv0.xy - scaleCenter) / scale.xy + scaleCenter;
-  vec4 mapUV = texture(vkSampler2D(distortionMap, texSampler), inputUV);
+  vec4 mapUV = texture(vkSampler2D(distortionMap, distortionMapSampler), inputUV);
 
   if (mapUV.x < 0.0 || mapUV.y < 0.0)
     fragColor = vec4(0.0, 0.0, 0.0, 1.0);
   else
-    fragColor = texture(vkSampler2D(RT, texSampler), mapUV.xy);
+    fragColor = texture(vkSampler2D(RT, rtSampler), mapUV.xy);
 }

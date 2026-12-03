@@ -127,13 +127,14 @@ Ogre2DistortionPass::~Ogre2DistortionPass()
 void Ogre2DistortionPass::PreRender(const CameraPtr &_camera)
 {
   GZ_PROFILE("Ogre2DistortionPass::PreRender");
+  // Nothing to create or update while the pass is disabled.
+  if (!this->enabled)
+    return;
+
   // Some cameras call PreRender before CreateRenderPass on the first frame,
   // so make sure the material exists before building the map.
   this->CreateRenderPass();
   if (!this->dataPtr->distortionMat || !_camera)
-    return;
-
-  if (!this->enabled)
     return;
 
   // The distortion map depends on the camera image size and field of view,
@@ -266,6 +267,16 @@ void Ogre2DistortionPassPrivate::CreateDistortionMap(
   const double fov = viewportHeight > viewportWidth ?
       fovY : (fovY * aspectRatio);
   const double focalLength = texSize / (2 * tan(fov / 2));
+  // The distortion model needs a finite, positive focal length. Without one
+  // the map is filled with no distortion, so the image is left as it is.
+  const bool validFocalLength =
+      std::isfinite(focalLength) && focalLength > 0.0;
+  if (!validFocalLength)
+  {
+    gzerr << "Invalid focal length [" << focalLength << "] from camera "
+          << "horizontal field of view [" << _camera.HFOV().Radian()
+          << "] rad. The image will not be distorted." << std::endl;
+  }
   this->distortionTexWidth = texSize;
   this->distortionTexHeight = texSize;
   unsigned int imageSize =
@@ -276,7 +287,7 @@ void Ogre2DistortionPassPrivate::CreateDistortionMap(
   // Half step-size vector to add to the value being placed in distortion map.
   // Necessary for compositor to correctly interpolate pixel values.
   const auto halfTexelSize =
-      0.5 * math::Vector2d(rowStepSize, colStepSize);
+      0.5 * math::Vector2d(colStepSize, rowStepSize);
 
   // initialize distortion map
   const auto unsetPixelVector = math::Vector2d(-1, -1);
@@ -284,7 +295,7 @@ void Ogre2DistortionPassPrivate::CreateDistortionMap(
 
   math::Vector2d distortionCenterCoordinates(
       _pass.lensCenter.X() * this->distortionTexWidth,
-      _pass.lensCenter.Y() * this->distortionTexWidth);
+      _pass.lensCenter.Y() * this->distortionTexHeight);
 
   // declare variables before the loop
   math::Vector2d normalizedLocation,
@@ -306,7 +317,8 @@ void Ogre2DistortionPassPrivate::CreateDistortionMap(
       normalizedLocation[0] = normalizedColLocation;
       normalizedLocation[1] = normalizedRowLocation;
 
-      distortedLocation = Ogre2DistortionPass::Distort(
+      distortedLocation = !validFocalLength ? normalizedLocation :
+          Ogre2DistortionPass::Distort(
           normalizedLocation,
           _pass.lensCenter,
           _pass.k1, _pass.k2, _pass.k3,
@@ -490,7 +502,7 @@ void Ogre2DistortionPassPrivate::CreateDistortionMap(
 
   // Scale up image if cropping enabled and valid
   this->distortionScale = math::Vector2d(1, 1);
-  if (this->distortionCrop && _pass.k1 < 0)
+  if (this->distortionCrop && _pass.k1 < 0 && validFocalLength)
   {
     // I believe that if not used with a square distortion texture, this
     // calculation will result in stretching of the final output image.

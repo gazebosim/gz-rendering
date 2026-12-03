@@ -192,13 +192,18 @@ static constexpr uint32_t kWideAngleCameraQuadPassId = 1276661u;
 
 //////////////////////////////////////////////////
 /// \brief Create the compositor nodes of the enabled passes
+/// \param[in] _renderPasses Render passes to create the nodes of
 static void CreateEnabledRenderPasses(
   const std::vector<RenderPassPtr> &_renderPasses)
 {
   for (const auto &pass : _renderPasses)
   {
-    if (pass->IsEnabled())
-      dynamic_cast<Ogre2RenderPass *>(pass.get())->CreateRenderPass();
+    if (!pass->IsEnabled())
+      continue;
+    Ogre2RenderPass *ogre2RenderPass =
+      dynamic_cast<Ogre2RenderPass *>(pass.get());
+    if (ogre2RenderPass)
+      ogre2RenderPass->CreateRenderPass();
   }
 }
 
@@ -206,6 +211,9 @@ static void CreateEnabledRenderPasses(
 /// \brief Whether an enabled pass has a compositor node that is not in
 /// the given workspace, e.g. because the pass was disabled when the
 /// workspace was created
+/// \param[in] _renderPasses Render passes to check
+/// \param[in] _workspace Workspace to look for the pass nodes in
+/// \return True if an enabled pass has a node that is not in _workspace
 static bool HasUnconnectedEnabledPass(
   const std::vector<RenderPassPtr> &_renderPasses,
   Ogre::CompositorWorkspace *_workspace)
@@ -216,13 +224,16 @@ static bool HasUnconnectedEnabledPass(
   CreateEnabledRenderPasses(_renderPasses);
   for (const auto &pass : _renderPasses)
   {
-    const std::string nodeName = dynamic_cast<Ogre2RenderPass *>(
-      pass.get())->OgreCompositorNodeDefinitionName();
-    if (pass->IsEnabled() && !nodeName.empty() &&
-        !_workspace->findNodeNoThrow(nodeName))
-    {
+    if (!pass->IsEnabled())
+      continue;
+    Ogre2RenderPass *ogre2RenderPass =
+      dynamic_cast<Ogre2RenderPass *>(pass.get());
+    if (!ogre2RenderPass)
+      continue;
+    const std::string nodeName =
+      ogre2RenderPass->OgreCompositorNodeDefinitionName();
+    if (!nodeName.empty() && !_workspace->findNodeNoThrow(nodeName))
       return true;
-    }
   }
   return false;
 }

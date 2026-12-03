@@ -182,13 +182,11 @@ void OgreDynamicLines::FillHardwareBuffers()
   Ogre::RGBA *colorArrayBuffer =
         static_cast<Ogre::RGBA *>(
         cbuf->lock(Ogre::HardwareBuffer::HBL_DISCARD));
-  Ogre::RenderSystem *renderSystemForVertex =
-        Ogre::Root::getSingleton().getRenderSystem();
   for (int i = 0; i < size; ++i)
   {
     Ogre::ColourValue color =
             OgreConversions::Convert(this->dataPtr->colors[i]);
-    renderSystemForVertex->convertColourValue(color, &colorArrayBuffer[i]);
+    colorArrayBuffer[i] = color.getAsBYTE();
   }
   cbuf->unlock();
 

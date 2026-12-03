@@ -33,6 +33,7 @@
 #endif
 
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include "gz/rendering/CameraLens.hh"
 
@@ -272,12 +273,9 @@ void OgreWideAngleCamera::Destroy()
     this->dataPtr->ogreRenderTexture = nullptr;
   }
 
-  if (!this->dataPtr->compMat.isNull())
-  {
-    Ogre::MaterialManager::getSingleton().remove(
-        this->dataPtr->compMat->getName());
-    this->dataPtr->compMat.setNull();
-  }
+  // compMat is retrieved (not created) by getByName - do not remove it
+  // from the MaterialManager as it's owned by the resource system.
+  this->dataPtr->compMat.reset();
 
   this->DestroyRenderTexture();
   BaseWideAngleCamera::Destroy();
@@ -379,9 +377,12 @@ void OgreWideAngleCamera::CreateCamera()
   }
 
   this->ogreNode->attachObject(this->dataPtr->ogreCamera);
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setFixedYawAxis(false);
   this->dataPtr->ogreCamera->yaw(Ogre::Degree(-90));
   this->dataPtr->ogreCamera->roll(Ogre::Degree(-90));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
   this->dataPtr->ogreCamera->setAutoAspectRatio(true);
 }
 
@@ -390,6 +391,8 @@ void OgreWideAngleCamera::CreateEnvCameras()
 {
   double nearPlane = this->NearClipPlane();
   double farPlane = this->FarClipPlane();
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
   {
     std::stringstream name_str;
@@ -422,6 +425,7 @@ void OgreWideAngleCamera::CreateEnvCameras()
   this->dataPtr->envCameras[3]->pitch(Ogre::Degree(-90));
   this->dataPtr->envCameras[5]->yaw(Ogre::Degree(180));
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 
 //////////////////////////////////////////////////
@@ -528,7 +532,7 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
           Ogre::TU_RENDERTARGET,
           0,
           false,
-          fsaa).getPointer();
+          fsaa).get();
 
   for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
   {
@@ -635,7 +639,7 @@ bool OgreWideAngleCamera::CopyToBuffer(const PixelBuffer &_dst) const
 
   Ogre::RenderTarget *rt =
     this->dataPtr->ogreRenderTexture->getBuffer()->getRenderTarget();
-  rt->copyContentsToMemory(ogrePixelBox);
+  rt->copyContentsToMemory(ogrePixelBox, ogrePixelBox);
   return true;
 }
 
@@ -644,7 +648,7 @@ void OgreWideAngleCamera::notifyMaterialRender(Ogre::uint32 /*_pass_id*/,
                                            Ogre::MaterialPtr &_material)
 {
   GZ_PROFILE("OgreWideAngleCamera::notifyMaterialRender");
-  if (_material.isNull())
+  if (!_material)
     return;
 
   Ogre::Technique *pTechnique = _material->getBestTechnique();
@@ -853,7 +857,7 @@ void OgreWideAngleCamera::PostRender()
       this->dataPtr->ogreRenderTexture->getBuffer()->getRenderTarget();
   Ogre::PixelBox ogrePixelBox(width, height, 1,
       OgreConversions::Convert(format), this->dataPtr->imageBuffer);
-  rt->copyContentsToMemory(ogrePixelBox);
+  rt->copyContentsToMemory(ogrePixelBox, ogrePixelBox);
 
   // fill image data
   memcpy(this->dataPtr->wideAngleImage, this->dataPtr->imageBuffer,

@@ -22,7 +22,10 @@
   #endif
   #include <windows.h>
 #endif
+#include <cstdint>
+
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include <gz/math/Helpers.hh>
 #include <gz/math/Matrix4.hh>
@@ -184,9 +187,12 @@ void OgreDepthCamera::CreateCamera()
   this->ogreNode->attachObject(this->ogreCamera);
 
   // rotate to Gazebo coordinate system
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->ogreCamera->yaw(Ogre::Degree(-90.0));
   this->ogreCamera->roll(Ogre::Degree(-90.0));
   this->ogreCamera->setFixedYawAxis(false);
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   // TODO(anyone): provide api access
   this->ogreCamera->setRenderingDistance(0);
@@ -338,6 +344,7 @@ void OgreDepthCamera::Render()
   // point cloud xyz and depth
   sceneMgr->setShadowTechnique(Ogre::SHADOWTYPE_NONE);
   sceneMgr->_suppressRenderStateChanges(true);
+  sceneMgr->addRenderObjectListener(this);
 
   this->dataPtr->pcdTexture->SetAutoUpdated(false);
   OgreMaterialPtr ogreMat =
@@ -346,6 +353,7 @@ void OgreDepthCamera::Render()
       ogreMat->Material().get(), ogreMat->Material()->getName());
   this->dataPtr->pcdTexture->RenderTarget()->update(false);
 
+  sceneMgr->removeRenderObjectListener(this);
   sceneMgr->_suppressRenderStateChanges(false);
   sceneMgr->setShadowTechnique(shadowTech);
 
@@ -405,12 +413,16 @@ void OgreDepthCamera::UpdateRenderTarget(OgreRenderTexturePtr _target,
   autoParamDataSource.setCurrentCamera(this->ogreCamera, true);
 
   renderSys->setLightingEnabled(false);
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   renderSys->_setFog(Ogre::FOG_NONE);
 
   // These two lines don't seem to do anything useful
   renderSys->_setProjectionMatrix(
       this->ogreCamera->getProjectionMatrixRS());
   renderSys->_setViewMatrix(this->ogreCamera->getViewMatrix(true));
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   pass->_updateAutoParams(&autoParamDataSource, 1);
 
@@ -433,6 +445,50 @@ void OgreDepthCamera::UpdateRenderTarget(OgreRenderTexturePtr _target,
     pass->getFragmentProgramParameters(), 1);
   }
 }
+
+//////////////////////////////////////////////////
+void OgreDepthCamera::notifyRenderSingleObject(Ogre::Renderable *_rend,
+    const Ogre::Pass * /*_pass*/,
+    const Ogre::AutoParamDataSource * /*_source*/,
+    const Ogre::LightList * /*_lights*/, bool /*_suppressRSChanges*/)
+{
+  GZ_PROFILE("OgreDepthCamera::notifyRenderSingleObject");
+  // OGRE 1.12's SceneManager no longer calls RenderSystem::_setWorldMatrix
+  // per renderable, so gl_ModelViewMatrix / ftransform() would otherwise see a
+  // stale (or identity) world matrix. Push the renderable's world transform
+  // into the GL fixed-function state here so the legacy GLSL depth shaders
+  // resolve correct eye-space positions.
+  //
+  // Renderable::getWorldTransforms writes getNumWorldTransforms() matrices
+  // into the buffer with no size argument, so the count must be checked
+  // *before* the call to avoid a stack write past the array for software-
+  // skinned renderables (where getNumWorldTransforms() can exceed
+  // OGRE_MAX_NUM_BONES).
+  // TODO(anyone): depth shaders only consume xform[0], so skinned visuals
+  // still
+  // render at their root-bone transform. Fixing that requires plumbing the
+  // bone-matrix array into the GLSL programs.
+  const uint16_t count = _rend->getNumWorldTransforms();
+  if (count == 0)
+    return;
+  if (count > OGRE_MAX_NUM_BONES)
+  {
+    gzwarn << "OgreDepthCamera: renderable reports " << count
+           << " world transforms (>" << OGRE_MAX_NUM_BONES
+           << "); skipping world-matrix push to avoid stack overflow"
+           << std::endl;
+    return;
+  }
+  Ogre::Matrix4 xform[OGRE_MAX_NUM_BONES];
+  _rend->getWorldTransforms(xform);
+  Ogre::RenderSystem *renderSys =
+      this->scene->OgreSceneManager()->getDestinationRenderSystem();
+  // OGRE 1.12 deprecates the fixed-function RenderSystem setters; still
+  // works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
+  renderSys->_setWorldMatrix(xform[0]);
+}
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 //////////////////////////////////////////////////
 void OgreDepthCamera::PostRender()
@@ -472,7 +528,7 @@ void OgreDepthCamera::PostRender()
     Ogre::PixelBox ogrePixelBox(width, height, 1,
         OgreConversions::Convert(colorFormat), this->dataPtr->colorBuffer);
     this->dataPtr->colorTexture->RenderTarget()->copyContentsToMemory(
-        ogrePixelBox);
+        ogrePixelBox, ogrePixelBox);
   }
 
   // fill depthBuffer and clamp values

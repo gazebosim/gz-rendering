@@ -309,6 +309,14 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
   EXPECT_NEAR(scan[1], laserRetro2, 5.0);
   EXPECT_FLOAT_EQ(scan[last + 1], 0.0);
 
+  // An invalid value must not reuse the previous scan's intensity.
+  visualBox1->SetUserData(userDataKey, std::string("invalid"));
+  gpuRays->Update();
+  scene->SetTime(scene->Time() + std::chrono::milliseconds(16));
+  EXPECT_NEAR(scan[mid], expectedRangeAtMidPointBox1, LASER_TOL);
+  EXPECT_FLOAT_EQ(scan[mid + 1], 0.0);
+  EXPECT_NEAR(scan[1], laserRetro2, 5.0);
+
   // Read each visual again when its reflectivity changes between scans.
   visualBox1->SetUserData(userDataKey, 2500);
   visualBox2->SetUserData(userDataKey, -1.0f);

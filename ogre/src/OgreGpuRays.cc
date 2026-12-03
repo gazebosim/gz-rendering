@@ -16,6 +16,7 @@
 */
 
 #include <algorithm>
+#include <unordered_map>
 #include <variant>
 
 #include <gz/common/Mesh.hh>
@@ -68,6 +69,9 @@ class gz::rendering::OgreGpuRaysPrivate
 
   /// \brief Temporary pointer to the current render target.
   public: Ogre::Texture *currentTexture = nullptr;
+
+  /// \brief Laser retro values shared by all draws in the current scan.
+  public: std::unordered_map<unsigned int, float> retroById;
 
   /// \brief Ogre orthorgraphic camera used in the second pass for
   /// undistortion.
@@ -141,17 +145,31 @@ using namespace rendering;
 
 namespace
 {
-  // OgreVisual stores the visual ID on the parent entity of each submesh.
-  float LaserRetro(const Ogre::Renderable *_renderable, OgreScene &_scene)
+  /// \brief Maximum laser retro value, matching Ogre 2.
+  constexpr double kMaxLaserRetro = 2000.0;
+
+  /// \brief Look up a visual's laser retro value once per scan.
+  /// \param[in] _renderable Submesh being drawn.
+  /// \param[in] _scene Scene containing the visual.
+  /// \param[in,out] _retroById Values already read during this scan.
+  /// \return Clamped intensity, or zero if no valid value is available.
+  float LaserRetro(const Ogre::Renderable *_renderable, const OgreScene &_scene,
+      std::unordered_map<unsigned int, float> &_retroById)
   {
     const auto *subEntity = dynamic_cast<const Ogre::SubEntity *>(_renderable);
-    if (!subEntity)
+    // OgreVisual stores the visual ID on the parent entity of each submesh.
+    const auto *parent = subEntity ? subEntity->getParent() : nullptr;
+    if (!parent)
       return 0.0f;
 
-    const auto &bindings = subEntity->getParent()->getUserObjectBindings();
+    const auto &bindings = parent->getUserObjectBindings();
     const auto *visualId = Ogre::any_cast<unsigned int>(&bindings.getUserAny());
     if (!visualId)
       return 0.0f;
+
+    auto [it, inserted] = _retroById.try_emplace(*visualId, 0.0f);
+    if (!inserted)
+      return it->second;
 
     const auto visual = _scene.VisualById(*visualId);
     if (!visual)
@@ -165,9 +183,12 @@ namespace
       retro = *asFloat;
     else if (const auto *asInt = std::get_if<int>(&value))
       retro = *asInt;
+    else if (!std::holds_alternative<std::monostate>(value))
+      gzerr << "Error casting user data: laser_retro\n";
 
-    // Match the intensity range used by Ogre 2.
-    return retro > 0.0 ? static_cast<float>(std::min(retro, 2000.0)) : 0.0f;
+    if (retro > 0.0)
+      it->second = static_cast<float>(std::min(retro, kMaxLaserRetro));
+    return it->second;
   }
 }
 
@@ -671,6 +692,7 @@ void OgreGpuRays::Render()
   GZ_PROFILE("OgreGpuRays::Render");
   Ogre::SceneManager *sceneMgr = this->scene->OgreSceneManager();
 
+  this->dataPtr->retroById.clear();
   sceneMgr->_suppressRenderStateChanges(true);
   sceneMgr->addRenderObjectListener(this);
 
@@ -1051,7 +1073,7 @@ void OgreGpuRays::notifyRenderSingleObject(Ogre::Renderable *_rend,
   pass->_updateAutoParams(&autoParamDataSource,
       Ogre::GPV_GLOBAL | Ogre::GPV_PER_OBJECT);
   pass->getFragmentProgramParameters()->setNamedConstant(
-      "retro", LaserRetro(_rend, *this->scene));
+      "retro", LaserRetro(_rend, *this->scene, this->dataPtr->retroById));
   pass->getFragmentProgramParameters()->setNamedConstant(
       "max", static_cast<float>(this->dataMaxVal));
   pass->getFragmentProgramParameters()->setNamedConstant(

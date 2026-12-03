@@ -116,6 +116,12 @@ namespace gz
           float _ratio, float _hfov);
 
       // Documentation inherited.
+      public: virtual void SetFarClipPlane(const double _far) override;
+
+      // Documentation inherited.
+      public: virtual void SetNearClipPlane(const double _near) override;
+
+      // Documentation inherited.
       public: virtual void PreRender() override;
 
       /// \brief Implementation of the render call

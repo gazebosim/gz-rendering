@@ -158,6 +158,34 @@ void OgreWideAngleCamera::DestroyRenderTexture()
 }
 
 //////////////////////////////////////////////////
+void OgreWideAngleCamera::SetNearClipPlane(const double _near)
+{
+  BaseWideAngleCamera::SetNearClipPlane(_near);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setNearClipDistance(
+          static_cast<Ogre::Real>(this->nearClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
+void OgreWideAngleCamera::SetFarClipPlane(const double _far)
+{
+  BaseWideAngleCamera::SetFarClipPlane(_far);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setFarClipDistance(
+          static_cast<Ogre::Real>(this->farClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
 void OgreWideAngleCamera::PreRender()
 {
   GZ_PROFILE("OgreWireBox::PreRender");
@@ -458,14 +486,13 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
   double ratio = static_cast<double>(this->ImageWidth()) /
                  static_cast<double>(this->ImageHeight());
 
+  double vfov = 2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio);
   this->dataPtr->ogreCamera->setAspectRatio(ratio);
-
-  // The lens shader uses the full HFOV. Keep the dummy camera's default
-  // projection if the angle rounds to zero or pi in Ogre's precision.
-  const auto vfov = static_cast<Ogre::Real>(
-      2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio));
-  if (vfov > 0 && vfov < Ogre::Math::PI)
-    this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(vfov));
+  // Setting the fov is likely not necessary for the ogreCamera but
+  // clamp strictly below pi in float precision to avoid invalid frustum
+  // extents (tan(float(GZ_PI) / 2) is negative)
+  this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(
+      static_cast<Ogre::Real>(std::clamp(vfov, 1e-4, GZ_PI - 1e-4))));
 
   // create the env cameras and textures
   this->CreateEnvCameras();

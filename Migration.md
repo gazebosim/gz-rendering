@@ -9,6 +9,16 @@ release will remove the deprecated code.
 
 ### Modifications
 
+* `Ogre2DistortionPass` is now supported in `ogre2`
+  ([Pull request #1479](https://github.com/gazebosim/gz-rendering/pull/1479)).
+  Previously, `RenderPassSystem::Create<DistortionPass>()` returned `nullptr`
+  on `ogre2`, so cameras with non-zero `<distortion>` parameters in SDF
+  produced undistorted images. With this change, non-zero distortion
+  parameters now take effect on `ogre2` cameras and will alter their image
+  output. To restore the previous undistorted behavior without modifying SDF
+  files, set the `GZ_RENDERING_OGRE2_DISTORTION=0` (or `false` / `off`)
+  environment variable (enabled by default).
+
 * `OgreVisual::SetVisible` and `Ogre2Visual::SetVisible` no longer let Ogre
   cascade the visibility to child visuals. They call `SetVisible` on each
   child visual instead, so overrides such as `BaseArrowVisual::SetVisible`

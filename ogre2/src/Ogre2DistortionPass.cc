@@ -15,12 +15,14 @@
  *
  */
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string>
 #include <vector>
 
 #include <gz/common/Console.hh>
-#include <gz/common/Profiler.hh>
+#include <gz/common/Util.hh>
 #include <gz/math/Helpers.hh>
 #include <gz/math/Vector3.hh>
 
@@ -96,6 +98,25 @@ class gz::rendering::Ogre2DistortionPassPrivate
 using namespace gz;
 using namespace rendering;
 
+namespace
+{
+//////////////////////////////////////////////////
+/// \brief Check whether Ogre2 camera distortion is enabled via the
+/// GZ_RENDERING_OGRE2_DISTORTION environment variable. Enabled by default;
+/// setting it to "0", "false", or "off" (case-insensitive) disables it.
+/// \return True if Ogre2 camera distortion is enabled.
+bool IsDistortionEnabled()
+{
+  std::string value;
+  if (!common::env("GZ_RENDERING_OGRE2_DISTORTION", value))
+    return true;
+
+  std::transform(value.begin(), value.end(), value.begin(),
+      [](unsigned char _c) { return static_cast<char>(std::tolower(_c)); });
+  return value != "0" && value != "false" && value != "off";
+}
+}  // namespace
+
 //////////////////////////////////////////////////
 Ogre2DistortionPass::Ogre2DistortionPass()
   : dataPtr(std::make_unique<Ogre2DistortionPassPrivate>())
@@ -126,7 +147,6 @@ Ogre2DistortionPass::~Ogre2DistortionPass()
 //////////////////////////////////////////////////
 void Ogre2DistortionPass::PreRender(const CameraPtr &_camera)
 {
-  GZ_PROFILE("Ogre2DistortionPass::PreRender");
   // Nothing to create or update while the pass is disabled.
   if (!this->enabled)
     return;
@@ -148,6 +168,13 @@ void Ogre2DistortionPass::CreateRenderPass()
 {
   if (!this->ogreCompositorNodeDefName.empty())
     return;
+
+  if (!IsDistortionEnabled())
+  {
+    gzdbg << "Ogre2 distortion pass disabled via "
+          << "GZ_RENDERING_OGRE2_DISTORTION." << std::endl;
+    return;
+  }
 
   // If no distortion is required, immediately return.
   if (math::equal(this->k1, 0.0) &&
@@ -250,7 +277,6 @@ void Ogre2DistortionPass::CreateRenderPass()
 void Ogre2DistortionPassPrivate::CreateDistortionMap(
     const Ogre2DistortionPass &_pass, const Camera &_camera)
 {
-  GZ_PROFILE("Ogre2DistortionPass::CreateDistortionMap");
   const double viewportWidth = static_cast<double>(_camera.ImageWidth());
   const double viewportHeight = static_cast<double>(_camera.ImageHeight());
   if (viewportWidth <= 0.0 || viewportHeight <= 0.0)

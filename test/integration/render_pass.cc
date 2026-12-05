@@ -658,6 +658,43 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(DistortionPixelShift))
   // barrel distortion
   checkShift(-0.3, -0.1, 0.0);
 
+  // Verify GZ_RENDERING_OGRE2_DISTORTION=0 disables distortion on ogre2
+  if (this->engineToTest == "ogre2")
+  {
+    const std::string kEnvName = "GZ_RENDERING_OGRE2_DISTORTION";
+    std::string prevVal;
+    const bool hadPrev = gz::utils::env(kEnvName, prevVal);
+    struct EnvRestorer
+    {
+      std::string name;
+      std::string val;
+      bool had;
+      ~EnvRestorer()
+      {
+        if (this->had)
+          gz::utils::setenv(this->name, this->val);
+        else
+          gz::utils::unsetenv(this->name);
+      }
+    } restorer{kEnvName, prevVal, hadPrev};
+
+    ASSERT_TRUE(gz::utils::setenv(kEnvName, "0"));
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    RenderPassPtr pass = rpSystem->Create<DistortionPass>();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(0.5);
+    distortionPass->SetK2(0.2);
+    camera->AddRenderPass(distortionPass);
+    Image imageDisabled = camera->CreateImage();
+    camera->Capture(imageDisabled);
+    math::Vector2d disabledCentroid;
+    ASSERT_TRUE(BrightCentroid(imageDisabled, width, height, disabledCentroid));
+    EXPECT_LT(disabledCentroid.Distance(centroid), 0.5);
+    camera->RemoveRenderPass(distortionPass);
+  }
+
   // Clean up
   engine->DestroyScene(scene);
 }

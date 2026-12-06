@@ -15,7 +15,10 @@
  *
  */
 
+#include <string>
+
 #include <gz/common/Console.hh>
+#include <gz/plugin/utility.hh>
 
 #include "gz/rendering/RenderPassSystem.hh"
 
@@ -49,8 +52,19 @@ RenderPassPtr RenderPassSystem::CreateImpl(const std::string &_type)
   }
   else
   {
-    gzwarn << "RenderPass of typeid '" << _type << "' is not registered"
-           << std::endl;
+#ifdef _MSC_VER
+    // MSVC already returns readable names, even for non-class types.
+    std::string name = _type;
+#else
+    std::string name = plugin::DemangleSymbol(_type);
+#endif
+    // Keep any namespaces inside template arguments.
+    const auto scope = name.rfind("::", name.find('<'));
+    if (scope != std::string::npos)
+      name.erase(0, scope + 2);
+
+    gzwarn << "Render pass [" << name << "] is not supported by this "
+           << "render engine" << std::endl;
   }
   return pass;
 }

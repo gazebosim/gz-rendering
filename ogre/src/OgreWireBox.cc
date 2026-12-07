@@ -175,7 +175,7 @@ void OgreWireBox::SetMaterial(MaterialPtr _material, bool _unique)
 void OgreWireBox::SetMaterialImpl(OgreMaterialPtr _material)
 {
   if (!this->dataPtr->manualObject ||
-      this->dataPtr->manualObject->getNumSections() == 0u)
+      this->dataPtr->manualObject->getSections().empty())
     return;
 
   std::string materialName = _material->Name();

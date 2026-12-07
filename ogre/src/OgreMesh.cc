@@ -71,7 +71,7 @@ void OgreMesh::Destroy()
     // A use count of 3 means that only RGM and RM have references
     // RGM has one (this one) and RM has 2 (by name and by handle)
     Ogre::Resource* res = i->second.get();
-    if (i->second.useCount() == 3)
+    if (i->second.use_count() == 3)
     {
       if (res->getName() == ogreMeshName)
       {

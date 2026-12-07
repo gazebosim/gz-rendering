@@ -65,7 +65,7 @@ Ogre::Technique *OgreRenderTargetMaterial::handleSchemeNotFound(
   if (_schemeName == this->schemeName)
   {
     // not using getBestTechnique() because it leads to infinite recursion here
-    return this->material->getSupportedTechnique(0);
+    return this->material->getSupportedTechniques()[0];
   }
   return nullptr;
 }

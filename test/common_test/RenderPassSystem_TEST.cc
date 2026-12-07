@@ -15,7 +15,14 @@
  *
 */
 
+#include <memory>
+#include <sstream>
+#include <string>
+
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+
+#include <gz/common/Console.hh>
 
 #include "CommonRenderingTest.hh"
 
@@ -37,9 +44,15 @@ TEST_F(RenderPassSystemTest, RenderPassSystem)
   // get the render pass system
   RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
 
-  // test creating abstract render pass
+  // An unsupported pass should be identified by its class name.
+  std::ostringstream log;
+  auto &sinks = common::Console::Root().RawLogger().sinks();
+  sinks.push_back(std::make_shared<spdlog::sinks::ostream_sink_mt>(log));
   RenderPassPtr nullPass = rpSystem->Create<RenderPass>();
+  sinks.pop_back();
   EXPECT_EQ(nullptr, nullPass);
+  EXPECT_NE(std::string::npos,
+      log.str().find("Render pass [RenderPass] is not supported"));
 
   // test passing invalid class type
   RenderPassPtr invalidPass = rpSystem->Create<RenderEngine>();

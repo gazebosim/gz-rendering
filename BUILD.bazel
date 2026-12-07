@@ -73,6 +73,7 @@ cc_library(
         "@gz-common//geospatial",
         "@gz-common//graphics",
         "@gz-math",
+        "@gz-plugin//:core",
         "@gz-plugin//:loader",
         "@gz-utils//:ImplPtr",
         "@gz-utils//:SuppressWarning",

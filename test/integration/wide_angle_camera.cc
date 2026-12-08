@@ -710,3 +710,87 @@ TEST_F(WideAngleCameraTest,
   g_buffer = nullptr;
   engine->DestroyScene(scene);
 }
+
+//////////////////////////////////////////////////
+TEST_F(WideAngleCameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ClipPlanes))
+{
+  gz::rendering::ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(1.0, 1.0, 1.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  // Red box at 0.3 m (front face at 0.25 m)
+  rendering::MaterialPtr red = scene->CreateMaterial();
+  red->SetAmbient(1.0, 0.0, 0.0);
+  red->SetDiffuse(1.0, 0.0, 0.0);
+  rendering::VisualPtr redBox = scene->CreateVisual();
+  redBox->AddGeometry(scene->CreateBox());
+  redBox->SetLocalPosition(0.3, 0.0, 0.0);
+  redBox->SetLocalScale(0.1, 0.1, 0.1);
+  redBox->SetMaterial(red);
+  scene->RootVisual()->AddChild(redBox);
+
+  // Green box at 2.0 m (front face at 1.5 m)
+  rendering::MaterialPtr green = scene->CreateMaterial();
+  green->SetAmbient(0.0, 1.0, 0.0);
+  green->SetDiffuse(0.0, 1.0, 0.0);
+  rendering::VisualPtr greenBox = scene->CreateVisual();
+  greenBox->AddGeometry(scene->CreateBox());
+  greenBox->SetLocalPosition(2.0, 0.0, 0.0);
+  greenBox->SetMaterial(green);
+  scene->RootVisual()->AddChild(greenBox);
+
+  const unsigned int width = 320u;
+  const unsigned int height = 240u;
+  const unsigned int center = (height / 2 * width + width / 2) * 3;
+
+  auto camera = scene->CreateWideAngleCamera("WideAngleCamera");
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetHFOV(GZ_PI);
+  camera->SetNearClipPlane(0.5);
+  camera->SetFarClipPlane(10.0);
+  scene->RootVisual()->AddChild(camera);
+
+  gz::common::ConnectionPtr connection =
+      camera->ConnectNewWideAngleFrame(
+          std::bind(OnNewWideAngleFrame,
+          std::placeholders::_1, std::placeholders::_2,
+          std::placeholders::_3, std::placeholders::_4,
+          std::placeholders::_5));
+
+  auto captureAndCheck = [&](int _rMin, int _rMax, int _gMin, int _gMax)
+  {
+    {
+      std::lock_guard<std::mutex> lock(g_mutex);
+      delete [] g_buffer;
+      g_buffer = nullptr;
+      g_counter = 0;
+    }
+    camera->Update();
+    std::lock_guard<std::mutex> lock(g_mutex);
+    ASSERT_EQ(1, g_counter);
+    ASSERT_NE(nullptr, g_buffer);
+    EXPECT_GE(g_buffer[center], _rMin);
+    EXPECT_LE(g_buffer[center], _rMax);
+    EXPECT_GE(g_buffer[center + 1], _gMin);
+    EXPECT_LE(g_buffer[center + 1], _gMax);
+  };
+
+  // Near clip 0.5 m clips the red box (at 0.3 m); green box (at 2.0 m) is seen
+  captureAndCheck(0, 50, 100, 255);
+
+  // Far clip 1.0 m clips the green box too; only black background is seen
+  camera->SetFarClipPlane(1.0);
+  captureAndCheck(0, 20, 0, 20);
+
+  // Near clip 0.1 m brings the red box back into view
+  camera->SetNearClipPlane(0.1);
+  captureAndCheck(100, 255, 0, 50);
+
+  // Clean up
+  delete [] g_buffer;
+  g_buffer = nullptr;
+  engine->DestroyScene(scene);
+}

@@ -1040,19 +1040,6 @@ void OgreGpuRays::notifyRenderSingleObject(Ogre::Renderable *_rend,
       const Ogre::Pass* /*pass*/, const Ogre::AutoParamDataSource* /*source*/,
       const Ogre::LightList* /*lights*/, bool /*supp*/)
 {
-<<<<<<< HEAD
-  // TODO(anyone): this function sets the retro for each obj
-  // but currently just sets it to 0
-
-  Ogre::Vector4 retro = Ogre::Vector4(0, 0, 0, 0);
-  if (!_rend->hasCustomParameter(1))
-  {
-    _rend->setCustomParameter(1, Ogre::Vector4(0, 0, 0, 0));
-  }
-
-=======
-  GZ_PROFILE("OgreGpuRays::notifyRenderSingleObject");
->>>>>>> 5c163dc (Read laser_retro from each object in Ogre 1 GPU LiDAR scans (#1473))
   Ogre::Pass *pass =
     this->dataPtr->currentMat->getBestTechnique()->getPass(0);
   Ogre::RenderSystem *renderSys =

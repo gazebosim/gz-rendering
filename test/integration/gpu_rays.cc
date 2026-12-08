@@ -196,15 +196,8 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CreateRemove))
 /// \brief Test detection of different boxes
 TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
 {
-<<<<<<< HEAD
   CHECK_UNSUPPORTED_ENGINE("optix");
 
-  #ifdef __APPLE__
-    GTEST_SKIP() << "Unsupported on apple, see issue #35.";
-  #endif
-
-=======
->>>>>>> 5c163dc (Read laser_retro from each object in Ogre 1 GPU LiDAR scans (#1473))
   // Test GPU rays with 3 boxes in the world.
   // First GPU rays at identity orientation, second at 90 degree roll
   // First place 2 of 3 boxes within range and verify range values.
@@ -384,14 +377,8 @@ TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(RaysUnitBox))
 /// \brief Test GPU rays vertical component
 TEST_F(GpuRaysTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(LaserVertical))
 {
-<<<<<<< HEAD
   CHECK_UNSUPPORTED_ENGINE("optix");
-  #ifdef __APPLE__
-    GTEST_SKIP() << "Unsupported on apple, see issue #35.";
-  #endif
 
-=======
->>>>>>> 5c163dc (Read laser_retro from each object in Ogre 1 GPU LiDAR scans (#1473))
   // Test a rays that has a vertical range component.
   // Place a box within range and verify range values,
   // then move the box out of range and verify range values

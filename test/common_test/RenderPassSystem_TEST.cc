@@ -15,8 +15,6 @@
  *
 */
 
-#include <iostream>
-#include <sstream>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -42,13 +40,12 @@ TEST_F(RenderPassSystemTest, RenderPassSystem)
   RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
 
   // An unsupported pass should be identified by its class name.
-  std::ostringstream log;
-  std::streambuf *oldCerr = std::cerr.rdbuf(log.rdbuf());
+  testing::internal::CaptureStderr();
   RenderPassPtr nullPass = rpSystem->Create<RenderPass>();
-  std::cerr.rdbuf(oldCerr);
+  const std::string log = testing::internal::GetCapturedStderr();
   EXPECT_EQ(nullptr, nullPass);
   EXPECT_NE(std::string::npos,
-      log.str().find("Render pass [RenderPass] is not supported"));
+      log.find("Render pass [RenderPass] is not supported"));
 
   // test passing invalid class type
   RenderPassPtr invalidPass = rpSystem->Create<RenderEngine>();

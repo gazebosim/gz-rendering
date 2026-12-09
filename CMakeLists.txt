@@ -130,6 +130,13 @@ endif()
 
 if (OGRE2_FOUND)
   set(GZ_RENDERING_HAVE_OGRE2 TRUE)
+
+  # ogre-next 2.3 headers pick C++17 code paths by checking __cplusplus, which
+  # MSVC only sets correctly with /Zc:__cplusplus. Without it, they use
+  # std::allocator<void> members that C++20 removed.
+  if (MSVC AND TARGET GzOGRE2::GzOGRE2)
+    target_compile_options(GzOGRE2::GzOGRE2 INTERFACE /Zc:__cplusplus)
+  endif()
 endif()
 
 #--------------------------------------

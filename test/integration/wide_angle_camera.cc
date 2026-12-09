@@ -624,28 +624,26 @@ TEST_F(WideAngleCameraTest,
 TEST_F(WideAngleCameraTest,
        GZ_UTILS_TEST_DISABLED_ON_WIN32(RecreateWithSameName))
 {
-  CHECK_SUPPORTED_ENGINE("ogre2");
-
   const unsigned int width = 320u;
   const unsigned int height = 240u;
 
-  // Red box in front of the camera
-  auto buildScene = [](rendering::ScenePtr _scene)
+  auto buildScene = [](rendering::ScenePtr _scene, const math::Color &_color)
   {
     _scene->SetAmbientLight(1.0, 1.0, 1.0);
     _scene->SetBackgroundColor(0.0, 0.0, 0.0);
-    MaterialPtr red = _scene->CreateMaterial();
-    red->SetAmbient(1.0, 0.0, 0.0);
-    red->SetDiffuse(1.0, 0.0, 0.0);
+    MaterialPtr material = _scene->CreateMaterial();
+    material->SetAmbient(_color);
+    material->SetDiffuse(_color);
     VisualPtr box = _scene->CreateVisual();
     box->AddGeometry(_scene->CreateBox());
     box->SetLocalPosition(2.0, 0.0, 0.0);
-    box->SetMaterial(red);
+    box->SetMaterial(material);
     _scene->RootVisual()->AddChild(box);
   };
 
-  // Creates the camera, renders a frame and checks it sees the box
-  auto createAndCheck = [&](rendering::ScenePtr _scene)
+  // Check the center pixel of the first frame from each new camera.
+  auto createAndCheck = [&](rendering::ScenePtr _scene,
+                            const math::Color &_expected)
   {
     auto camera = _scene->CreateWideAngleCamera("WideAngleCamera");
     EXPECT_NE(nullptr, camera);
@@ -653,6 +651,7 @@ TEST_F(WideAngleCameraTest,
       return camera;
     camera->SetImageWidth(width);
     camera->SetImageHeight(height);
+    // At 180 degrees, Ogre's perspective camera used to invert its bounds.
     camera->SetHFOV(GZ_PI);
     _scene->RootVisual()->AddChild(camera);
 
@@ -676,31 +675,123 @@ TEST_F(WideAngleCameraTest,
     if (g_buffer)
     {
       const unsigned int center = (height / 2 * width + width / 2) * 3;
-      EXPECT_GT(g_buffer[center], 100);
-      EXPECT_LT(g_buffer[center + 1], 50);
+      if (_expected == math::Color::Red)
+      {
+        EXPECT_GT(g_buffer[center], 100);
+        EXPECT_LT(g_buffer[center + 1], 50);
+      }
+      else
+      {
+        EXPECT_LT(g_buffer[center], 50);
+        EXPECT_GT(g_buffer[center + 1], 100);
+      }
     }
     return camera;
   };
 
   gz::rendering::ScenePtr scene = engine->CreateScene("scene");
   ASSERT_NE(nullptr, scene);
-  buildScene(scene);
-  auto camera = createAndCheck(scene);
+  buildScene(scene, math::Color::Red);
+  auto camera = createAndCheck(scene, math::Color::Red);
   ASSERT_NE(nullptr, camera);
 
   // same scene
   scene->DestroySensor(camera);
   EXPECT_FALSE(scene->RootVisual()->HasChild(camera));
-  camera = createAndCheck(scene);
+  camera = createAndCheck(scene, math::Color::Red);
   ASSERT_NE(nullptr, camera);
 
-  // new scene
+  // A stale frame from the first scene would still show a red box.
   engine->DestroyScene(scene);
   scene = engine->CreateScene("scene2");
   ASSERT_NE(nullptr, scene);
-  buildScene(scene);
-  camera = createAndCheck(scene);
+  buildScene(scene, math::Color::Green);
+  camera = createAndCheck(scene, math::Color::Green);
   ASSERT_NE(nullptr, camera);
+
+  // Clean up
+  delete [] g_buffer;
+  g_buffer = nullptr;
+  engine->DestroyScene(scene);
+}
+
+//////////////////////////////////////////////////
+TEST_F(WideAngleCameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ClipPlanes))
+{
+  gz::rendering::ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(1.0, 1.0, 1.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  // Red box at 0.3 m (front face at 0.25 m)
+  rendering::MaterialPtr red = scene->CreateMaterial();
+  red->SetAmbient(1.0, 0.0, 0.0);
+  red->SetDiffuse(1.0, 0.0, 0.0);
+  rendering::VisualPtr redBox = scene->CreateVisual();
+  redBox->AddGeometry(scene->CreateBox());
+  redBox->SetLocalPosition(0.3, 0.0, 0.0);
+  redBox->SetLocalScale(0.1, 0.1, 0.1);
+  redBox->SetMaterial(red);
+  scene->RootVisual()->AddChild(redBox);
+
+  // Green box at 2.0 m (front face at 1.5 m)
+  rendering::MaterialPtr green = scene->CreateMaterial();
+  green->SetAmbient(0.0, 1.0, 0.0);
+  green->SetDiffuse(0.0, 1.0, 0.0);
+  rendering::VisualPtr greenBox = scene->CreateVisual();
+  greenBox->AddGeometry(scene->CreateBox());
+  greenBox->SetLocalPosition(2.0, 0.0, 0.0);
+  greenBox->SetMaterial(green);
+  scene->RootVisual()->AddChild(greenBox);
+
+  const unsigned int width = 320u;
+  const unsigned int height = 240u;
+  const unsigned int center = (height / 2 * width + width / 2) * 3;
+
+  auto camera = scene->CreateWideAngleCamera("WideAngleCamera");
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetHFOV(GZ_PI);
+  camera->SetNearClipPlane(0.5);
+  camera->SetFarClipPlane(10.0);
+  scene->RootVisual()->AddChild(camera);
+
+  gz::common::ConnectionPtr connection =
+      camera->ConnectNewWideAngleFrame(
+          std::bind(OnNewWideAngleFrame,
+          std::placeholders::_1, std::placeholders::_2,
+          std::placeholders::_3, std::placeholders::_4,
+          std::placeholders::_5));
+
+  auto captureAndCheck = [&](int _rMin, int _rMax, int _gMin, int _gMax)
+  {
+    {
+      std::lock_guard<std::mutex> lock(g_mutex);
+      delete [] g_buffer;
+      g_buffer = nullptr;
+      g_counter = 0;
+    }
+    camera->Update();
+    std::lock_guard<std::mutex> lock(g_mutex);
+    ASSERT_EQ(1, g_counter);
+    ASSERT_NE(nullptr, g_buffer);
+    EXPECT_GE(g_buffer[center], _rMin);
+    EXPECT_LE(g_buffer[center], _rMax);
+    EXPECT_GE(g_buffer[center + 1], _gMin);
+    EXPECT_LE(g_buffer[center + 1], _gMax);
+  };
+
+  // Near clip 0.5 m clips the red box (at 0.3 m); green box (at 2.0 m) is seen
+  captureAndCheck(0, 50, 100, 255);
+
+  // Far clip 1.0 m clips the green box too; only black background is seen
+  camera->SetFarClipPlane(1.0);
+  captureAndCheck(0, 20, 0, 20);
+
+  // Near clip 0.1 m brings the red box back into view
+  camera->SetNearClipPlane(0.1);
+  captureAndCheck(100, 255, 0, 50);
 
   // Clean up
   delete [] g_buffer;

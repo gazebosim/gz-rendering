@@ -34,6 +34,8 @@
 #include "gz/rendering/ogre2/Ogre2RenderEngine.hh"
 #include "gz/rendering/ogre2/Ogre2ShaderPass.hh"
 
+#include "Ogre2SharedFullscreenRect.hh"
+
 #ifdef _MSC_VER
   #pragma warning(push, 0)
 #endif
@@ -215,6 +217,8 @@ void ApplyParams(const ShaderParams &_params,
     {
       std::shared_ptr<void> buffer;
       param.Buffer(buffer);
+      if (!buffer)
+        continue;
       _ogreParams->setNamedConstant(uniform,
           reinterpret_cast<float *>(buffer.get()), param.Count(), 1u);
     }
@@ -222,6 +226,8 @@ void ApplyParams(const ShaderParams &_params,
     {
       std::shared_ptr<void> buffer;
       param.Buffer(buffer);
+      if (!buffer)
+        continue;
       _ogreParams->setNamedConstant(uniform,
           reinterpret_cast<int *>(buffer.get()), param.Count(), 1u);
     }
@@ -285,7 +291,10 @@ void Ogre2ShaderPass::Destroy()
     for (auto &entry : this->dataPtr->textures)
       entry.second.unit = nullptr;
     if (this->dataPtr->material)
+    {
+      ReleaseFromSharedFullscreenRects(this->dataPtr->material);
       Ogre::MaterialManager::getSingleton().remove(this->dataPtr->material);
+    }
     this->dataPtr->material.reset();
     for (auto &entry : this->dataPtr->textures)
     {

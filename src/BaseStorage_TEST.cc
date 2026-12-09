@@ -21,32 +21,82 @@
 #include <string>
 #include <vector>
 
+#include "gz/rendering/Geometry.hh"
 #include "gz/rendering/base/BaseStorage.hh"
 
 using namespace gz;
 using namespace rendering;
 
-/// \brief Minimal object type that can be held by a BaseStore
-class TestObject
+/// \brief Minimal Geometry subclass that can be held by BaseGeometryStore.
+/// Inheriting from Geometry ensures Store<Geometry> is used, which is exported
+/// by gz-rendering on Windows.
+class TestObject : public Geometry
 {
   public: TestObject(unsigned int _id, const std::string &_name)
       : id(_id), name(_name)
   {
   }
 
-  public: unsigned int Id() const
+  public: unsigned int Id() const override
   {
     return this->id;
   }
 
-  public: std::string Name() const
+  public: std::string Name() const override
   {
     return this->name;
   }
 
-  public: void Destroy()
+  public: ScenePtr Scene() const override
+  {
+    return nullptr;
+  }
+
+  public: void PreRender() override
+  {
+  }
+
+  public: void PostRender() override
+  {
+  }
+
+  public: void Destroy() override
   {
     ++this->destroyCount;
+  }
+
+  public: bool HasParent() const override
+  {
+    return false;
+  }
+
+  public: VisualPtr Parent() const override
+  {
+    return nullptr;
+  }
+
+  public: void RemoveParent() override
+  {
+  }
+
+  public: void SetMaterial(const std::string &/*_name*/,
+      bool /*_unique*/) override
+  {
+  }
+
+  public: void SetMaterial(MaterialPtr /*_material*/,
+      bool /*_unique*/) override
+  {
+  }
+
+  public: MaterialPtr Material() const override
+  {
+    return nullptr;
+  }
+
+  public: GeometryPtr Clone() const override
+  {
+    return nullptr;
   }
 
   public: unsigned int destroyCount = 0;
@@ -57,7 +107,7 @@ class TestObject
 };
 
 using TestObjectPtr = std::shared_ptr<TestObject>;
-using TestStore = BaseStore<TestObject, TestObject>;
+using TestStore = BaseGeometryStore<TestObject>;
 
 /// \brief Order in which object IDs are handed to the store
 enum class IdOrder

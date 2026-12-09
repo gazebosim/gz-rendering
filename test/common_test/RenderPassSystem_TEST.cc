@@ -15,6 +15,7 @@
  *
 */
 
+#include <regex>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -40,12 +41,15 @@ TEST_F(RenderPassSystemTest, RenderPassSystem)
   RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
 
   // An unsupported pass should be identified by its class name.
+  // Strip ANSI color escape codes that gz-common5 inserts per stream flush.
   testing::internal::CaptureStderr();
   RenderPassPtr nullPass = rpSystem->Create<RenderPass>();
-  const std::string log = testing::internal::GetCapturedStderr();
+  const std::string rawLog = testing::internal::GetCapturedStderr();
+  const std::string log =
+      std::regex_replace(rawLog, std::regex("\x1b\\[[0-9;]*m"), "");
   EXPECT_EQ(nullptr, nullPass);
   EXPECT_NE(std::string::npos,
-      log.find("Render pass [RenderPass] is not supported"));
+      log.find("Render pass [RenderPass] is not supported")) << log;
 
   // test passing invalid class type
   RenderPassPtr invalidPass = rpSystem->Create<RenderEngine>();

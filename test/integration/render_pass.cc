@@ -17,6 +17,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+
+#include <gz/math/Vector2.hh>
+
 #include "CommonRenderingTest.hh"
 
 #include "gz/rendering/Camera.hh"
@@ -366,8 +371,6 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_MAC(DepthGaussianNoise))
 TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
 {
   CHECK_RENDERPASS_SUPPORTED();
-  // Distortion isn't supported in ogre2
-  CHECK_UNSUPPORTED_ENGINE("ogre2");
 
   // add resources in build dir
   this->engine->AddResourcePath(
@@ -424,6 +427,7 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
     RenderPassPtr pass = rpSystem->Create<DistortionPass>();
     DistortionPassPtr distortionPass =
         std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
     distortionPass->SetK1(-0.1349);
     distortionPass->SetK2(-0.51868);
     distortionPass->SetK3(-0.001);
@@ -436,6 +440,7 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
     RenderPassPtr pass = rpSystem->Create<DistortionPass>();
     DistortionPassPtr distortionPass =
         std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
     distortionPass->SetK1(0.1349);
     distortionPass->SetK2(0.51868);
     distortionPass->SetK3(0.001);
@@ -479,6 +484,305 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
   // of the image are distorted.
   EXPECT_GT(colorSum, colorSum2);
   EXPECT_GT(colorSum, colorSum3);
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+/// \brief Brown's distortion model, as applied by the distortion render pass
+/// \param[in] _in Undistorted normalized image coordinate
+/// \param[in] _k1 Radial distortion coefficient k1
+/// \param[in] _k2 Radial distortion coefficient k2
+/// \param[in] _k3 Radial distortion coefficient k3
+/// \param[in] _width Size of the square distortion map in pixels
+/// \param[in] _f Focal length in pixels
+/// \return Distorted normalized image coordinate. The distortion center is
+/// the image center and there is no tangential distortion.
+static math::Vector2d BrownDistort(const math::Vector2d &_in,
+    double _k1, double _k2, double _k3, unsigned int _width, double _f)
+{
+  const math::Vector2d center(0.5, 0.5);
+  const math::Vector2d normalized = (_in - center) * (_width / _f);
+  const double rSq = normalized.SquaredLength();
+  const math::Vector2d dist = normalized *
+      (1.0 + _k1 * rSq + _k2 * rSq * rSq + _k3 * rSq * rSq * rSq);
+  return center + dist * (_f / _width);
+}
+
+/////////////////////////////////////////////////
+/// \brief Get the centroid of the bright pixels in an RGB image
+/// \param[in] _image Image to search
+/// \param[in] _width Image width
+/// \param[in] _height Image height
+/// \param[out] _centroid Centroid in pixels
+/// \return True if bright pixels were found
+static bool BrightCentroid(const Image &_image, unsigned int _width,
+    unsigned int _height, math::Vector2d &_centroid)
+{
+  const unsigned char *data = _image.Data<unsigned char>();
+  math::Vector2d sum;
+  unsigned int count = 0u;
+  for (unsigned int y = 0; y < _height; ++y)
+  {
+    for (unsigned int x = 0; x < _width; ++x)
+    {
+      const unsigned int idx = (y * _width + x) * 3;
+      if (data[idx] + data[idx + 1] + data[idx + 2] > 3 * 128)
+      {
+        sum += math::Vector2d(x + 0.5, y + 0.5);
+        ++count;
+      }
+    }
+  }
+  if (count == 0u)
+    return false;
+  _centroid = sum / count;
+  return true;
+}
+
+/////////////////////////////////////////////////
+TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(DistortionPixelShift))
+{
+  CHECK_RENDERPASS_SUPPORTED();
+
+  // add resources in build dir
+  this->engine->AddResourcePath(
+      common::joinPaths(std::string(PROJECT_BUILD_PATH), "src"));
+
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.0, 0.0, 0.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  VisualPtr root = scene->RootVisual();
+  ASSERT_NE(nullptr, root);
+
+  const unsigned int width = 320;
+  const unsigned int height = 240;
+
+  // create camera
+  CameraPtr camera = scene->CreateCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetImageFormat(PF_R8G8B8);
+  root->AddChild(camera);
+
+  // create a small bright box away from the image center
+  MaterialPtr white = scene->CreateMaterial();
+  white->SetDiffuse(0.0, 0.0, 0.0);
+  white->SetEmissive(1.0, 1.0, 1.0);
+
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalScale(0.2, 0.2, 0.2);
+  box->SetLocalPosition(5.0, -1.5, 1.0);
+  box->SetMaterial(white);
+  root->AddChild(box);
+
+  // find the box in the undistorted image
+  Image image = camera->CreateImage();
+  camera->Capture(image);
+  math::Vector2d centroid;
+  ASSERT_TRUE(BrightCentroid(image, width, height, centroid));
+  const math::Vector2d uv(centroid.X() / width, centroid.Y() / height);
+
+  // camera parameters used to build the distortion map
+  const unsigned int texSize = std::max(width, height);
+  const double fovY = 2.0 * atan(tan(camera->HFOV().Radian() / 2.0) /
+      camera->AspectRatio());
+  const double fov = height > width ? fovY : fovY * camera->AspectRatio();
+  const double focalLength = texSize / (2.0 * tan(fov / 2.0));
+
+  // distort the image and check that the box moved to where the distortion
+  // model puts it
+  auto checkShift = [&](double _k1, double _k2, double _k3)
+  {
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    RenderPassPtr pass = rpSystem->Create<DistortionPass>();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(_k1);
+    distortionPass->SetK2(_k2);
+    distortionPass->SetK3(_k3);
+    camera->AddRenderPass(distortionPass);
+    Image imageDistorted = camera->CreateImage();
+    camera->Capture(imageDistorted);
+
+    // removing the pass, and then releasing it, should give the
+    // undistorted image back
+    camera->RemoveRenderPass(distortionPass);
+    Image imageRemoved = camera->CreateImage();
+    camera->Capture(imageRemoved);
+    math::Vector2d removedCentroid;
+    ASSERT_TRUE(BrightCentroid(imageRemoved, width, height, removedCentroid));
+    EXPECT_LT(removedCentroid.Distance(centroid), 0.5)
+        << "k1: " << _k1 << " after RemoveRenderPass";
+    distortionPass.reset();
+    pass.reset();
+    camera->Capture(imageRemoved);
+    ASSERT_TRUE(BrightCentroid(imageRemoved, width, height, removedCentroid));
+    EXPECT_LT(removedCentroid.Distance(centroid), 0.5)
+        << "k1: " << _k1 << " after releasing the pass";
+
+    math::Vector2d expectedUv =
+        BrownDistort(uv, _k1, _k2, _k3, texSize, focalLength);
+    // barrel distortion is cropped to remove the black border, which scales
+    // the image up around its center
+    if (_k1 < 0)
+    {
+      const math::Vector2d scale =
+          BrownDistort({1, 1}, _k1, _k2, _k3, texSize, focalLength) -
+          BrownDistort({0, 0}, _k1, _k2, _k3, texSize, focalLength);
+      expectedUv = (expectedUv - math::Vector2d(0.5, 0.5)) / scale +
+          math::Vector2d(0.5, 0.5);
+    }
+    const math::Vector2d expected(expectedUv.X() * width,
+                                  expectedUv.Y() * height);
+
+    math::Vector2d distortedCentroid;
+    ASSERT_TRUE(BrightCentroid(imageDistorted, width, height,
+        distortedCentroid));
+    // the box should move by several pixels
+    EXPECT_GT(distortedCentroid.Distance(centroid), 5.0)
+        << "k1: " << _k1 << " centroid: " << centroid;
+    // and land where the model expects it
+    EXPECT_NEAR(expected.X(), distortedCentroid.X(), 1.5) << "k1: " << _k1;
+    EXPECT_NEAR(expected.Y(), distortedCentroid.Y(), 1.5) << "k1: " << _k1;
+  };
+
+  // pincushion distortion
+  checkShift(0.5, 0.2, 0.0);
+  // barrel distortion
+  checkShift(-0.3, -0.1, 0.0);
+
+  // Verify GZ_RENDERING_OGRE2_DISTORTION=0 disables distortion on ogre2
+  if (this->engineToTest == "ogre2")
+  {
+    const std::string kEnvName = "GZ_RENDERING_OGRE2_DISTORTION";
+    std::string prevVal;
+    const bool hadPrev = gz::utils::env(kEnvName, prevVal);
+    struct EnvRestorer
+    {
+      std::string name;
+      std::string val;
+      bool had;
+      ~EnvRestorer()
+      {
+        if (this->had)
+          gz::utils::setenv(this->name, this->val);
+        else
+          gz::utils::unsetenv(this->name);
+      }
+    } restorer{kEnvName, prevVal, hadPrev};
+
+    ASSERT_TRUE(gz::utils::setenv(kEnvName, "0"));
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    RenderPassPtr pass = rpSystem->Create<DistortionPass>();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(0.5);
+    distortionPass->SetK2(0.2);
+    camera->AddRenderPass(distortionPass);
+    Image imageDisabled = camera->CreateImage();
+    camera->Capture(imageDisabled);
+    math::Vector2d disabledCentroid;
+    ASSERT_TRUE(BrightCentroid(imageDisabled, width, height, disabledCentroid));
+    EXPECT_LT(disabledCentroid.Distance(centroid), 0.5);
+    camera->RemoveRenderPass(distortionPass);
+  }
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(RenderPassTest,
+       GZ_UTILS_TEST_DISABLED_ON_WIN32(DistortionWideAngleEnabledLater))
+{
+  CHECK_RENDERPASS_SUPPORTED();
+  // ogre1 does not apply a distortion pass to the cubemap faces of a wide
+  // angle camera
+  CHECK_UNSUPPORTED_ENGINE("ogre");
+
+  // add resources in build dir
+  this->engine->AddResourcePath(
+      common::joinPaths(std::string(PROJECT_BUILD_PATH), "src"));
+
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.0, 0.0, 0.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  VisualPtr root = scene->RootVisual();
+  ASSERT_NE(nullptr, root);
+
+  const unsigned int width = 256;
+  const unsigned int height = 256;
+
+  WideAngleCameraPtr camera = scene->CreateWideAngleCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetImageFormat(PF_R8G8B8);
+  camera->SetHFOV(2.0);
+  root->AddChild(camera);
+
+  // create a small bright box away from the image center
+  MaterialPtr white = scene->CreateMaterial();
+  white->SetDiffuse(0.0, 0.0, 0.0);
+  white->SetEmissive(1.0, 1.0, 1.0);
+
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalScale(0.2, 0.2, 0.2);
+  box->SetLocalPosition(5.0, -1.5, 1.0);
+  box->SetMaterial(white);
+  root->AddChild(box);
+
+  Image image = camera->CreateImage();
+  camera->Capture(image);
+  math::Vector2d centroid;
+  ASSERT_TRUE(BrightCentroid(image, width, height, centroid));
+
+  // A pass added disabled is not part of the camera workspaces. Enabling it
+  // later should apply it, and disabling it again should remove it.
+  for (bool afterStitching : {false, true})
+  {
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(
+        rpSystem->Create<DistortionPass>());
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(0.5);
+    distortionPass->SetK2(0.2);
+    distortionPass->SetWideAngleCameraAfterStitching(afterStitching);
+    distortionPass->SetEnabled(false);
+    camera->AddRenderPass(distortionPass);
+
+    math::Vector2d newCentroid;
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_LT(newCentroid.Distance(centroid), 0.5)
+        << "after stitching: " << afterStitching << ", added disabled";
+
+    distortionPass->SetEnabled(true);
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_GT(newCentroid.Distance(centroid), 5.0)
+        << "after stitching: " << afterStitching << ", enabled";
+
+    distortionPass->SetEnabled(false);
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_LT(newCentroid.Distance(centroid), 0.5)
+        << "after stitching: " << afterStitching << ", disabled again";
+
+    camera->RemoveRenderPass(distortionPass);
+  }
 
   // Clean up
   engine->DestroyScene(scene);

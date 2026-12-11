@@ -20,6 +20,8 @@
 #include <cmath>
 #include <limits>
 
+#include <gz/utils/ExtraTestMacros.hh>
+
 #include "gz/rendering/Camera.hh"
 #include "gz/rendering/RenderEngine.hh"
 #include "gz/rendering/RenderingIface.hh"
@@ -41,7 +43,10 @@ using namespace rendering;
 /// \brief Setting non-finite or Ogre::Real-overflowing transforms on an
 /// Ogre2 node must be rejected rather than narrowing to +/-infinity or NaN
 /// and crashing Ogre::Node::updateAllTransforms during rendering.
-TEST(Ogre2Node, RejectNonFiniteAndOverflowTransforms)
+/// Linux only: on macOS the loaded engine plugin is a separate copy of the
+/// ogre2 library this test links to, and adding items to the scene fails.
+TEST(Ogre2Node,
+     GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(RejectNonFiniteAndOverflowTransforms))
 {
   RenderEngine *engine = rendering::engine("ogre2");
   if (!engine)

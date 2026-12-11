@@ -110,6 +110,45 @@ TEST_F(TransformControllerTest, TransformControl)
 }
 
 /////////////////////////////////////////////////
+TEST_F(TransformControllerTest, GizmoScaleUsesCameraDepth)
+{
+  ScenePtr scene = engine->CreateScene("gizmo_scale");
+  ASSERT_NE(nullptr, scene);
+  CameraPtr camera = scene->CreateCamera("camera");
+  ASSERT_NE(nullptr, camera);
+  VisualPtr visual = scene->CreateVisual();
+  ASSERT_NE(nullptr, visual);
+
+  // The camera looks along its local +X, here rotated to world +Y.
+  camera->SetProjectionType(CPT_PERSPECTIVE);
+  camera->SetWorldRotation(0, 0, GZ_PI / 2);
+  camera->SetWorldPosition(0, -8, 0);
+
+  TransformController controller;
+  controller.SetCamera(camera);
+  controller.Attach(visual);
+  controller.SetTransformMode(TransformMode::TM_TRANSLATION);
+
+  const auto root = scene->RootVisual();
+  const auto childCount = root->ChildCount();
+  controller.Update();
+  ASSERT_EQ(childCount + 1, root->ChildCount());
+  const auto gizmo = root->ChildByIndex(childCount);
+  ASSERT_NE(nullptr, gizmo);
+  EXPECT_NEAR(4.0, gizmo->LocalScale().X(), 1e-6);
+
+  camera->SetWorldPosition(3, -8, 0);
+  controller.Update();
+  EXPECT_NEAR(4.0, gizmo->LocalScale().X(), 1e-6);
+
+  camera->SetWorldPosition(3, -4, 0);
+  controller.Update();
+  EXPECT_NEAR(2.0, gizmo->LocalScale().X(), 1e-6);
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
 TEST_F(TransformControllerTest, WorldSpace)
 {
   ScenePtr scene = engine->CreateScene("scene");

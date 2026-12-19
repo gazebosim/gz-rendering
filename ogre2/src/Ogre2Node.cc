@@ -39,26 +39,26 @@ using namespace rendering;
 
 namespace
 {
-bool IsValidOgreReal(double _value)
+bool isValidOgreReal(double _value)
 {
   constexpr double kMaxReal =
       static_cast<double>(std::numeric_limits<Ogre::Real>::max());
   return std::isfinite(_value) && std::abs(_value) <= kMaxReal;
 }
 
-bool IsValidOgreVector(const math::Vector3d &_vec)
+bool isValidOgreVector(const math::Vector3d &_vec)
 {
-  return IsValidOgreReal(_vec.X()) &&
-      IsValidOgreReal(_vec.Y()) &&
-      IsValidOgreReal(_vec.Z());
+  return isValidOgreReal(_vec.X()) &&
+      isValidOgreReal(_vec.Y()) &&
+      isValidOgreReal(_vec.Z());
 }
 
-bool IsValidOgreQuaternion(const math::Quaterniond &_quat)
+bool isValidOgreQuaternion(const math::Quaterniond &_quat)
 {
-  return IsValidOgreReal(_quat.W()) &&
-      IsValidOgreReal(_quat.X()) &&
-      IsValidOgreReal(_quat.Y()) &&
-      IsValidOgreReal(_quat.Z());
+  return isValidOgreReal(_quat.W()) &&
+      isValidOgreReal(_quat.X()) &&
+      isValidOgreReal(_quat.Y()) &&
+      isValidOgreReal(_quat.Z());
 }
 }  // namespace
 
@@ -122,8 +122,8 @@ void Ogre2Node::SetRawLocalPose(const math::Pose3d &_Pose3d)
   if (nullptr == this->ogreNode)
     return;
 
-  if (!IsValidOgreVector(_Pose3d.Pos()) ||
-      !IsValidOgreQuaternion(_Pose3d.Rot()))
+  if (!isValidOgreVector(_Pose3d.Pos()) ||
+      !isValidOgreQuaternion(_Pose3d.Rot()))
   {
     gzerr << "Unable to set pose [" << _Pose3d << "] to node ["
           << this->Name()
@@ -151,7 +151,7 @@ void Ogre2Node::SetRawLocalPosition(const math::Vector3d &_position)
   if (nullptr == this->ogreNode)
     return;
 
-  if (!IsValidOgreVector(_position))
+  if (!isValidOgreVector(_position))
   {
     gzerr << "Unable to set position [" << _position << "] to node ["
           << this->Name()
@@ -188,7 +188,7 @@ void Ogre2Node::SetRawLocalRotation(const math::Quaterniond &_rotation)
   if (nullptr == this->ogreNode)
     return;
 
-  if (!IsValidOgreQuaternion(_rotation))
+  if (!isValidOgreQuaternion(_rotation))
   {
     gzerr << "Unable to set rotation [" << _rotation << "] to node ["
           << this->Name()
@@ -337,7 +337,7 @@ void Ogre2Node::SetLocalScaleImpl(const math::Vector3d &_scale)
   if (nullptr == this->ogreNode)
     return;
 
-  if (!IsValidOgreVector(_scale))
+  if (!isValidOgreVector(_scale))
   {
     gzerr << "Unable to set scale [" << _scale << "] to node ["
           << this->Name()

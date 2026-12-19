@@ -1642,7 +1642,7 @@ void Ogre2MaterialPrivate::PrepareForNormalMapping(Ogre::TextureGpu *_texture,
         dstBox, dstFormat);
   }
   _image.loadDynamicImage(imgData, _image.getWidth(), _image.getHeight(),
-      _image.getDepthOrSlices(), _image.getTextureType(), dstFormat, false,
+      _image.getDepthOrSlices(), _image.getTextureType(), dstFormat, true,
       numMipmaps);
   _texture->setPixelFormat(dstFormat);
 }

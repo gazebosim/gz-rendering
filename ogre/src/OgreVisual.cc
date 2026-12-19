@@ -71,7 +71,7 @@ void OgreVisual::SetWireframe(bool _show)
     {
       Ogre::SubEntity *subEntity = entity->getSubEntity(j);
       Ogre::MaterialPtr entityMaterial = subEntity->getMaterial();
-      if (entityMaterial.isNull())
+      if (!entityMaterial)
         continue;
 
       for (size_t techniqueCount = 0;

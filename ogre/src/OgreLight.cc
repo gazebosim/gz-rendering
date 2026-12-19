@@ -16,6 +16,7 @@
  */
 
 #include <gz/common/Console.hh>
+#include <gz/utils/SuppressWarning.hh>
 
 #include "gz/rendering/ogre/OgreLight.hh"
 
@@ -204,6 +205,9 @@ OgreDirectionalLight::~OgreDirectionalLight()
 {
 }
 
+// OGRE 1.12 deprecates Light directions (use a SceneNode); still works in
+// OGRE 14
+GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
 //////////////////////////////////////////////////
 math::Vector3d OgreDirectionalLight::Direction() const
 {
@@ -215,6 +219,7 @@ void OgreDirectionalLight::SetDirection(const math::Vector3d &_dir)
 {
   this->ogreLight->setDirection(OgreConversions::Convert(_dir));
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 //////////////////////////////////////////////////
 // OgrePointLight
@@ -242,6 +247,9 @@ OgreSpotLight::~OgreSpotLight()
 {
 }
 
+// OGRE 1.12 deprecates Light directions (use a SceneNode); still works in
+// OGRE 14
+GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
 //////////////////////////////////////////////////
 math::Vector3d OgreSpotLight::Direction() const
 {
@@ -253,6 +261,7 @@ void OgreSpotLight::SetDirection(const math::Vector3d &_dir)
 {
   this->ogreLight->setDirection(OgreConversions::Convert(_dir));
 }
+GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
 //////////////////////////////////////////////////
 math::Angle OgreSpotLight::InnerAngle() const

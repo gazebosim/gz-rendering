@@ -420,7 +420,7 @@ void OgreDistortionPass::CreateRenderPass()
     Ogre::CompositorManager::getSingleton().addCompositor(
         this->ogreCamera[0]->getViewport(), "RenderPass/Distortion");
   this->dataPtr->distortionInstance->getTechnique()->getOutputTargetPass()->
-      getPass(0)->setMaterial(this->dataPtr->distortionMaterial);
+      getPasses()[0]->setMaterial(this->dataPtr->distortionMaterial);
 
   this->dataPtr->distortionInstance->setEnabled(this->enabled);
 
@@ -450,19 +450,19 @@ void OgreDistortionPass::Destroy()
     this->dataPtr->distortionCompositorListener.reset();
   }
 
-  if (!this->dataPtr->distortionMaterial.isNull())
+  if (this->dataPtr->distortionMaterial)
   {
     Ogre::MaterialManager &matManager = Ogre::MaterialManager::getSingleton();
     matManager.remove(this->dataPtr->distortionMaterial->getName());
-    this->dataPtr->distortionMaterial.setNull();
+    this->dataPtr->distortionMaterial.reset();
   }
 
-  if (!this->dataPtr->distortionTexture.isNull())
+  if (this->dataPtr->distortionTexture)
   {
     auto &textureManager = Ogre::TextureManager::getSingleton();
     textureManager.unload(this->dataPtr->distortionTexture->getName());
     textureManager.remove(this->dataPtr->distortionTexture->getName());
-    this->dataPtr->distortionTexture.setNull();
+    this->dataPtr->distortionTexture.reset();
   }
 }
 
@@ -516,7 +516,7 @@ gz::math::Vector2d
 void OgreDistortionPass::CalculateAndApplyDistortionScale()
 {
   GZ_PROFILE("OgreDistortionPass::CalculateAndApplyDistortionScale");
-  if (this->dataPtr->distortionMaterial.isNull())
+  if (!this->dataPtr->distortionMaterial)
     return;
 
   // Scale up image if cropping enabled and valid

@@ -15,6 +15,9 @@
  *
  */
 
+#include <cmath>
+#include <limits>
+
 #include <gz/common/Console.hh>
 
 #include "gz/rendering/ogre/OgreCamera.hh"
@@ -26,6 +29,31 @@
 
 using namespace gz;
 using namespace rendering;
+
+namespace
+{
+bool isValidOgreReal(double _value)
+{
+  constexpr double kMaxReal =
+      static_cast<double>(std::numeric_limits<Ogre::Real>::max());
+  return std::isfinite(_value) && std::abs(_value) <= kMaxReal;
+}
+
+bool isValidOgreVector(const math::Vector3d &_vec)
+{
+  return isValidOgreReal(_vec.X()) &&
+      isValidOgreReal(_vec.Y()) &&
+      isValidOgreReal(_vec.Z());
+}
+
+bool isValidOgreQuaternion(const math::Quaterniond &_quat)
+{
+  return isValidOgreReal(_quat.W()) &&
+      isValidOgreReal(_quat.X()) &&
+      isValidOgreReal(_quat.Y()) &&
+      isValidOgreReal(_quat.Z());
+}
+}  // namespace
 
 //////////////////////////////////////////////////
 OgreNode::OgreNode()
@@ -81,6 +109,19 @@ math::Pose3d OgreNode::RawLocalPose() const
 //////////////////////////////////////////////////
 void OgreNode::SetRawLocalPose(const math::Pose3d &_Pose3d)
 {
+  if (nullptr == this->ogreNode)
+    return;
+
+  if (!isValidOgreVector(_Pose3d.Pos()) ||
+      !isValidOgreQuaternion(_Pose3d.Rot()))
+  {
+    gzerr << "Unable to set pose [" << _Pose3d << "] to node ["
+          << this->Name()
+          << "]: value is non-finite or exceeds Ogre::Real range"
+          << std::endl;
+    return;
+  }
+
   this->SetRawLocalPosition(_Pose3d.Pos());
   this->SetRawLocalRotation(_Pose3d.Rot());
 }
@@ -99,6 +140,15 @@ void OgreNode::SetRawLocalPosition(const math::Vector3d &_position)
 {
   if (nullptr == this->ogreNode)
     return;
+
+  if (!isValidOgreVector(_position))
+  {
+    gzerr << "Unable to set position [" << _position << "] to node ["
+          << this->Name()
+          << "]: value is non-finite or exceeds Ogre::Real range"
+          << std::endl;
+    return;
+  }
 
   // ogre crashes in the shadow (PSSM) render pass with an
   // Ogre::AxisAlignedBox::setExtents assertion error when the camera scene node
@@ -127,6 +177,15 @@ void OgreNode::SetRawLocalRotation(const math::Quaterniond &_rotation)
 {
   if (nullptr == this->ogreNode)
     return;
+
+  if (!isValidOgreQuaternion(_rotation))
+  {
+    gzerr << "Unable to set rotation [" << _rotation << "] to node ["
+          << this->Name()
+          << "]: value is non-finite or exceeds Ogre::Real range"
+          << std::endl;
+    return;
+  }
 
   this->ogreNode->setOrientation(OgreConversions::Convert(_rotation));
 }
@@ -253,6 +312,15 @@ void OgreNode::SetLocalScaleImpl(const math::Vector3d &_scale)
 {
   if (nullptr == this->ogreNode)
     return;
+
+  if (!isValidOgreVector(_scale))
+  {
+    gzerr << "Unable to set scale [" << _scale << "] to node ["
+          << this->Name()
+          << "]: value is non-finite or exceeds Ogre::Real range"
+          << std::endl;
+    return;
+  }
 
   this->ogreNode->setScale(OgreConversions::Convert(_scale));
 }

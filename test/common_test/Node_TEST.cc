@@ -16,6 +16,7 @@
 */
 
 #include <gtest/gtest.h>
+#include <cmath>
 #include <string>
 
 #include "CommonRenderingTest.hh"
@@ -103,6 +104,44 @@ TEST_F(NodeTest, Pose)
       node->WorldRotation());
   EXPECT_EQ(math::Quaterniond(math::Vector3d(-0.3, -0.1, -0.2)),
       node->LocalRotation());
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(NodeTest, NonFiniteScale)
+{
+  ScenePtr scene = engine->CreateScene("scene_scale");
+  ASSERT_NE(nullptr, scene);
+
+  VisualPtr parent = scene->CreateVisual();
+  ASSERT_NE(nullptr, parent);
+  VisualPtr node = scene->CreateVisual();
+  ASSERT_NE(nullptr, node);
+  parent->AddChild(node);
+
+  const math::Vector3d validScale(2, 3, 4);
+  node->SetLocalScale(validScale);
+  EXPECT_EQ(validScale, node->LocalScale());
+
+  // Non-finite scale values should be rejected without modifying scale
+  node->SetLocalScale(math::Vector3d(NAN, 1, 1));
+  EXPECT_EQ(validScale, node->LocalScale());
+  node->SetLocalScale(math::Vector3d(math::INF_D, 1, 1));
+  EXPECT_EQ(validScale, node->LocalScale());
+  node->SetLocalScale(math::Vector3d(-math::INF_D, 1, 1));
+  EXPECT_EQ(validScale, node->LocalScale());
+
+  node->SetWorldScale(math::Vector3d(1, NAN, 1));
+  EXPECT_EQ(validScale, node->LocalScale());
+  node->Scale(math::Vector3d(1, 1, math::INF_D));
+  EXPECT_EQ(validScale, node->LocalScale());
+
+  // Zero parent scale makes SetWorldScale divide by zero
+  parent->SetLocalScale(math::Vector3d::Zero);
+  node->SetWorldScale(math::Vector3d::One);
+  EXPECT_EQ(validScale, node->LocalScale());
 
   // Clean up
   engine->DestroyScene(scene);

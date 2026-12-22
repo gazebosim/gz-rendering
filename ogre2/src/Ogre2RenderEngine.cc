@@ -188,7 +188,8 @@ class GZ_RENDERING_OGRE2_HIDDEN
   /// \param[in] _type The Hlms
   /// \param[in] _reload True to reload the Hlms, false when it is not
   /// created yet
-  public: void UpdateHlmsCustomizations(gz::rendering::Ogre2HlmsType _type,
+  /// \return False if the Hlms failed to reload
+  public: bool UpdateHlmsCustomizations(gz::rendering::Ogre2HlmsType _type,
                                         bool _reload);
 
 #ifdef OGRE_BUILD_RENDERSYSTEM_VULKAN
@@ -234,7 +235,7 @@ namespace
   /// \brief Whether a name can name a customization
   /// \param[in] _name The name
   /// \return True if it can
-  bool ValidCustomizationName(const std::string &_name)
+  bool validCustomizationName(const std::string &_name)
   {
     if (_name.empty() || _name == "customizations" ||
         _name == "solid_color" || _name == "spherical_clip_min_distance" ||
@@ -1582,7 +1583,7 @@ bool Ogre2RenderEngine::AddHlmsCustomization(Ogre2HlmsType _type,
           << "engine is not initialized." << std::endl;
     return false;
   }
-  if (!ValidCustomizationName(_name))
+  if (!validCustomizationName(_name))
   {
     gzerr << "Invalid Hlms customization name [" << _name << "]: use "
           << "letters, digits and underscores, and not a reserved name."
@@ -1626,7 +1627,16 @@ bool Ogre2RenderEngine::AddHlmsCustomization(Ogre2HlmsType _type,
   customizations.list.push_back({_name, _listener, pieces});
   if (_listener)
     this->dataPtr->SetListener(_type, _listener, true);
-  this->dataPtr->UpdateHlmsCustomizations(_type, true);
+  if (!this->dataPtr->UpdateHlmsCustomizations(_type, true))
+  {
+    // Take it out again, so the Hlms works as before
+    gzerr << "Hlms customization [" << _name << "] not added." << std::endl;
+    if (_listener)
+      this->dataPtr->SetListener(_type, _listener, false);
+    customizations.list.pop_back();
+    this->dataPtr->UpdateHlmsCustomizations(_type, true);
+    return false;
+  }
   return true;
 }
 
@@ -1649,12 +1659,11 @@ bool Ogre2RenderEngine::RemoveHlmsCustomization(Ogre2HlmsType _type,
   if (it->listener)
     this->dataPtr->SetListener(_type, it->listener, false);
   list.erase(it);
-  this->dataPtr->UpdateHlmsCustomizations(_type, true);
-  return true;
+  return this->dataPtr->UpdateHlmsCustomizations(_type, true);
 }
 
 /////////////////////////////////////////////////
-void Ogre2RenderEnginePrivate::UpdateHlmsCustomizations(Ogre2HlmsType _type,
+bool Ogre2RenderEnginePrivate::UpdateHlmsCustomizations(Ogre2HlmsType _type,
     bool _reload)
 {
   auto &customizations = this->hlmsCustomizations[static_cast<size_t>(_type)];
@@ -1674,7 +1683,7 @@ void Ogre2RenderEnginePrivate::UpdateHlmsCustomizations(Ogre2HlmsType _type,
   customizations.archive->SetFile(kCustomizationsFile, pieces);
 
   if (!_reload)
-    return;
+    return true;
 
   Ogre::ArchiveVec library = customizations.library;
   for (const auto &customization : customizations.list)
@@ -1696,7 +1705,9 @@ void Ogre2RenderEnginePrivate::UpdateHlmsCustomizations(Ogre2HlmsType _type,
     gzerr << "Failed to reload Hlms [" << hlms->getTypeNameStr()
           << "] with its customizations: " << _e.getDescription()
           << std::endl;
+    return false;
   }
+  return true;
 }
 
 /////////////////////////////////////////////////

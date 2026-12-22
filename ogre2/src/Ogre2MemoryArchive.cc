@@ -76,10 +76,16 @@ Ogre::DataStreamPtr Ogre2MemoryArchive::open(const Ogre::String &_filename,
     return Ogre::DataStreamPtr();
 
   // A copy: the stream may outlive a change of the file
-  auto *stream = OGRE_NEW Ogre::MemoryDataStream(_filename, it->second.size(),
-      true, true);
-  std::memcpy(stream->getPtr(), it->second.data(), it->second.size());
-  return Ogre::DataStreamPtr(stream);
+  Ogre::DataStreamPtr ptr(OGRE_NEW Ogre::MemoryDataStream(_filename,
+      it->second.size(), true, true));
+  if (!it->second.empty())
+  {
+    auto *stream = static_cast<Ogre::MemoryDataStream *>(ptr.get());
+    if (!stream->getPtr())
+      return Ogre::DataStreamPtr();
+    std::memcpy(stream->getPtr(), it->second.data(), it->second.size());
+  }
+  return ptr;
 }
 
 //////////////////////////////////////////////////

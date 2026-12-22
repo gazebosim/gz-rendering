@@ -236,7 +236,9 @@ namespace gz
       /// \param[in] _piecesFolder Folder with the piece files, named as
       /// Ogre's (e.g. `500.Underwater_piece_ps.any`), or empty for a
       /// listener only.
-      /// \return True if the customization was added.
+      /// \return True if the customization was added. False if it was not,
+      /// e.g. the Hlms failed to reload with it: then the Hlms is reloaded
+      /// as it was.
       public: bool AddHlmsCustomization(Ogre2HlmsType _type,
                   const std::string &_name, Ogre::HlmsListener *_listener,
                   const std::string &_piecesFolder);
@@ -245,7 +247,9 @@ namespace gz
       /// The Hlms reloads its pieces. Call it on the rendering thread.
       /// \param[in] _type The Hlms it extends.
       /// \param[in] _name Name of the customization.
-      /// \return True if it was there.
+      /// \return True if it was there and the Hlms reloaded without it.
+      /// False if it was not there, or the Hlms failed to reload: the
+      /// customization is removed anyway.
       public: bool RemoveHlmsCustomization(Ogre2HlmsType _type,
                   const std::string &_name);
 

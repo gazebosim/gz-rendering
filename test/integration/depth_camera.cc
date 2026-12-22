@@ -1357,10 +1357,11 @@ TEST_F(DepthCameraTest,
   depthCamera->Update();
   depthCamera->Update();
 
-  // The sensor's order: PreRender, then connect, then Render.
+  // The sensor's order: the scene's PreRender (which calls the camera's),
+  // then connect, then Render.
   std::vector<float> pointCloud(width * height * 4u);
   g_pointCloudCounter = 0u;
-  depthCamera->PreRender();
+  scene->PreRender();
   gz::common::ConnectionPtr connection =
     depthCamera->ConnectNewRgbPointCloud(
         std::bind(&::OnNewRgbPointCloud, pointCloud.data(),
@@ -1368,6 +1369,8 @@ TEST_F(DepthCameraTest,
           std::placeholders::_4, std::placeholders::_5));
   depthCamera->Render();
   depthCamera->PostRender();
+  if (!scene->LegacyAutoGpuFlush())
+    scene->PostRender();
   ASSERT_EQ(1u, g_pointCloudCounter);
 
   // The middle of the image is the box: blue.

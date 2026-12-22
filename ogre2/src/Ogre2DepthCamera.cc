@@ -1108,6 +1108,24 @@ void Ogre2DepthCamera::Render()
 
   this->scene->StartRendering(this->ogreCamera);
 
+  // Render the scene into the color target only if there are rgb point cloud
+  // connections; otherwise just clear it. Done here, right before rendering,
+  // so a subscriber connected after PreRender() still gets colors this frame.
+  if (this->dataPtr->colorTargetDef)
+  {
+    const bool rgb = this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u;
+    const uint8_t mask = this->dataPtr->kDepthExecutionMask;
+    Ogre::CompositorPassDefVec &colorPasses =
+        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
+    GZ_ASSERT(colorPasses.size() > 2u,
+        "Ogre2DepthCamera color target should contain more than 2 passes");
+    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
+        "Ogre2DepthCamera color target should start with a clear pass");
+    colorPasses[0]->mExecutionMask = rgb ? ~mask : mask;
+    for (size_t i = 1; i < colorPasses.size(); ++i)
+      colorPasses[i]->mExecutionMask = rgb ? mask : ~mask;
+  }
+
   // update the compositors
   this->dataPtr->ogreCompositorWorkspace->_validateFinalTarget();
   this->dataPtr->ogreCompositorWorkspace->_beginUpdate(false);
@@ -1119,32 +1137,6 @@ void Ogre2DepthCamera::Render()
   this->dataPtr->ogreCompositorWorkspace->_swapFinalTarget(swappedTargets);
 
   this->scene->FlushGpuCommandsAndStartNewFrame(1u, false);
-}
-
-//////////////////////////////////////////////////
-/// \brief Enable the scene passes of the color target when RGB point cloud
-/// data is wanted; otherwise only clear it.
-/// \param[in] _colorTargetDef Color target definition, may be null
-/// \param[in] _enable True to render the scene into the color target
-/// \param[in] _depthExecutionMask Execution mask of the depth camera workspace
-static void UpdateColorTargetPasses(Ogre::CompositorTargetDef *_colorTargetDef,
-    bool _enable, uint8_t _depthExecutionMask)
-{
-  if (!_colorTargetDef)
-    return;
-  Ogre::CompositorPassDefVec &colorPasses =
-      _colorTargetDef->getCompositorPassesNonConst();
-  GZ_ASSERT(colorPasses.size() > 2u,
-      "Ogre2DepthCamera color target should contain more than 2 passes");
-  GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
-      "Ogre2DepthCamera color target should start with a clear pass");
-  colorPasses[0]->mExecutionMask =
-      _enable ? ~_depthExecutionMask : _depthExecutionMask;
-  for (size_t i = 1; i < colorPasses.size(); ++i)
-  {
-    colorPasses[i]->mExecutionMask =
-        _enable ? _depthExecutionMask : ~_depthExecutionMask;
-  }
 }
 
 //////////////////////////////////////////////////
@@ -1195,12 +1187,6 @@ void Ogre2DepthCamera::PreRender()
     psParamsFinal->setNamedConstant("far",
         static_cast<float>(this->DepthFarClipPlane()));
   }
-
-  // Disable color target (set to clear pass) if there are no rgb point cloud
-  // connections
-  UpdateColorTargetPasses(this->dataPtr->colorTargetDef,
-      this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u,
-      this->dataPtr->kDepthExecutionMask);
 
   // Disable particle target (set to clear pass) if there are no particles
   if (this->dataPtr->particleTargetDef)
@@ -1390,12 +1376,7 @@ common::ConnectionPtr Ogre2DepthCamera::ConnectNewRgbPointCloud(
     std::function<void(const float *, unsigned int, unsigned int,
       unsigned int, const std::string &)>  _subscriber)
 {
-  auto connection = this->dataPtr->newRgbPointCloud.Connect(_subscriber);
-  // Enable the color passes now rather than at the next PreRender, so that a
-  // Render() that follows right away already fills the color channel.
-  UpdateColorTargetPasses(this->dataPtr->colorTargetDef, true,
-      this->dataPtr->kDepthExecutionMask);
-  return connection;
+  return this->dataPtr->newRgbPointCloud.Connect(_subscriber);
 }
 
 //////////////////////////////////////////////////

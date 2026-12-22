@@ -808,7 +808,12 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
 {
   GZ_PROFILE("Ogre2RenderTarget::UpdateRenderPassChain");
   if (!_workspace || _workspaceDefName.empty() ||
-      _baseNode.empty() || _finalNode.empty() || _renderPasses.empty())
+      _baseNode.empty() || _finalNode.empty())
+    return;
+
+  // When the last pass is removed the nodes still need to be recreated
+  // once so the removed pass is no longer connected.
+  if (_renderPasses.empty() && !_recreateNodes)
     return;
 
   // check pass enabled state and update connections if necessary.
@@ -824,6 +829,9 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
     {
       Ogre2RenderPass *ogre2RenderPass =
           dynamic_cast<Ogre2RenderPass *>(pass.get());
+      // passes without a node (e.g. nothing to do) are never connected
+      if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
+        continue;
       Ogre::CompositorNode *node =
           _workspace->findNodeNoThrow(
           ogre2RenderPass->OgreCompositorNodeDefinitionName());

@@ -17,6 +17,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include <gz/math/Vector2.hh>
+
 #include "CommonRenderingTest.hh"
 
 #include "gz/rendering/Camera.hh"
@@ -28,8 +34,11 @@
 #include "gz/rendering/PixelFormat.hh"
 #include "gz/rendering/RenderPassSystem.hh"
 #include "gz/rendering/Scene.hh"
+#include "gz/rendering/ShaderParams.hh"
+#include "gz/rendering/ShaderPass.hh"
 #include "gz/rendering/WideAngleCamera.hh"
 
+#include <gz/common/Filesystem.hh>
 #include <gz/utils/ExtraTestMacros.hh>
 
 constexpr double DOUBLE_TOL = 1e-6;
@@ -55,6 +64,10 @@ using namespace rendering;
 /////////////////////////////////////////////////
 class RenderPassTest: public CommonRenderingTest
 {
+  /// \brief Path to the test media
+  public: const std::string TEST_MEDIA_PATH =
+          gz::common::joinPaths(std::string(PROJECT_SOURCE_PATH),
+                                "test", "media");
 };
 
 /////////////////////////////////////////////////
@@ -366,8 +379,6 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_MAC(DepthGaussianNoise))
 TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
 {
   CHECK_RENDERPASS_SUPPORTED();
-  // Distortion isn't supported in ogre2
-  CHECK_UNSUPPORTED_ENGINE("ogre2");
 
   // add resources in build dir
   this->engine->AddResourcePath(
@@ -424,6 +435,7 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
     RenderPassPtr pass = rpSystem->Create<DistortionPass>();
     DistortionPassPtr distortionPass =
         std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
     distortionPass->SetK1(-0.1349);
     distortionPass->SetK2(-0.51868);
     distortionPass->SetK3(-0.001);
@@ -436,6 +448,7 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
     RenderPassPtr pass = rpSystem->Create<DistortionPass>();
     DistortionPassPtr distortionPass =
         std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
     distortionPass->SetK1(0.1349);
     distortionPass->SetK2(0.51868);
     distortionPass->SetK3(0.001);
@@ -479,6 +492,268 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(Distortion))
   // of the image are distorted.
   EXPECT_GT(colorSum, colorSum2);
   EXPECT_GT(colorSum, colorSum3);
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+/// \brief Brown's distortion model, as applied by the distortion render pass
+/// \param[in] _in Undistorted normalized image coordinate
+/// \param[in] _k1 Radial distortion coefficient k1
+/// \param[in] _k2 Radial distortion coefficient k2
+/// \param[in] _k3 Radial distortion coefficient k3
+/// \param[in] _width Size of the square distortion map in pixels
+/// \param[in] _f Focal length in pixels
+/// \return Distorted normalized image coordinate. The distortion center is
+/// the image center and there is no tangential distortion.
+static math::Vector2d BrownDistort(const math::Vector2d &_in,
+    double _k1, double _k2, double _k3, unsigned int _width, double _f)
+{
+  const math::Vector2d center(0.5, 0.5);
+  const math::Vector2d normalized = (_in - center) * (_width / _f);
+  const double rSq = normalized.SquaredLength();
+  const math::Vector2d dist = normalized *
+      (1.0 + _k1 * rSq + _k2 * rSq * rSq + _k3 * rSq * rSq * rSq);
+  return center + dist * (_f / _width);
+}
+
+/////////////////////////////////////////////////
+/// \brief Get the centroid of the bright pixels in an RGB image
+/// \param[in] _image Image to search
+/// \param[in] _width Image width
+/// \param[in] _height Image height
+/// \param[out] _centroid Centroid in pixels
+/// \return True if bright pixels were found
+static bool BrightCentroid(const Image &_image, unsigned int _width,
+    unsigned int _height, math::Vector2d &_centroid)
+{
+  const unsigned char *data = _image.Data<unsigned char>();
+  math::Vector2d sum;
+  unsigned int count = 0u;
+  for (unsigned int y = 0; y < _height; ++y)
+  {
+    for (unsigned int x = 0; x < _width; ++x)
+    {
+      const unsigned int idx = (y * _width + x) * 3;
+      if (data[idx] + data[idx + 1] + data[idx + 2] > 3 * 128)
+      {
+        sum += math::Vector2d(x + 0.5, y + 0.5);
+        ++count;
+      }
+    }
+  }
+  if (count == 0u)
+    return false;
+  _centroid = sum / count;
+  return true;
+}
+
+/////////////////////////////////////////////////
+TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(DistortionPixelShift))
+{
+  CHECK_RENDERPASS_SUPPORTED();
+
+  // add resources in build dir
+  this->engine->AddResourcePath(
+      common::joinPaths(std::string(PROJECT_BUILD_PATH), "src"));
+
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.0, 0.0, 0.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  VisualPtr root = scene->RootVisual();
+  ASSERT_NE(nullptr, root);
+
+  const unsigned int width = 320;
+  const unsigned int height = 240;
+
+  // create camera
+  CameraPtr camera = scene->CreateCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetImageFormat(PF_R8G8B8);
+  root->AddChild(camera);
+
+  // create a small bright box away from the image center
+  MaterialPtr white = scene->CreateMaterial();
+  white->SetDiffuse(0.0, 0.0, 0.0);
+  white->SetEmissive(1.0, 1.0, 1.0);
+
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalScale(0.2, 0.2, 0.2);
+  box->SetLocalPosition(5.0, -1.5, 1.0);
+  box->SetMaterial(white);
+  root->AddChild(box);
+
+  // find the box in the undistorted image
+  Image image = camera->CreateImage();
+  camera->Capture(image);
+  math::Vector2d centroid;
+  ASSERT_TRUE(BrightCentroid(image, width, height, centroid));
+  const math::Vector2d uv(centroid.X() / width, centroid.Y() / height);
+
+  // camera parameters used to build the distortion map
+  const unsigned int texSize = std::max(width, height);
+  const double fovY = 2.0 * atan(tan(camera->HFOV().Radian() / 2.0) /
+      camera->AspectRatio());
+  const double fov = height > width ? fovY : fovY * camera->AspectRatio();
+  const double focalLength = texSize / (2.0 * tan(fov / 2.0));
+
+  // distort the image and check that the box moved to where the distortion
+  // model puts it
+  auto checkShift = [&](double _k1, double _k2, double _k3)
+  {
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    RenderPassPtr pass = rpSystem->Create<DistortionPass>();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(pass);
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(_k1);
+    distortionPass->SetK2(_k2);
+    distortionPass->SetK3(_k3);
+    camera->AddRenderPass(distortionPass);
+    Image imageDistorted = camera->CreateImage();
+    camera->Capture(imageDistorted);
+
+    // removing the pass, and then releasing it, should give the
+    // undistorted image back
+    camera->RemoveRenderPass(distortionPass);
+    Image imageRemoved = camera->CreateImage();
+    camera->Capture(imageRemoved);
+    math::Vector2d removedCentroid;
+    ASSERT_TRUE(BrightCentroid(imageRemoved, width, height, removedCentroid));
+    EXPECT_LT(removedCentroid.Distance(centroid), 0.5)
+        << "k1: " << _k1 << " after RemoveRenderPass";
+    distortionPass.reset();
+    pass.reset();
+    camera->Capture(imageRemoved);
+    ASSERT_TRUE(BrightCentroid(imageRemoved, width, height, removedCentroid));
+    EXPECT_LT(removedCentroid.Distance(centroid), 0.5)
+        << "k1: " << _k1 << " after releasing the pass";
+
+    math::Vector2d expectedUv =
+        BrownDistort(uv, _k1, _k2, _k3, texSize, focalLength);
+    // barrel distortion is cropped to remove the black border, which scales
+    // the image up around its center
+    if (_k1 < 0)
+    {
+      const math::Vector2d scale =
+          BrownDistort({1, 1}, _k1, _k2, _k3, texSize, focalLength) -
+          BrownDistort({0, 0}, _k1, _k2, _k3, texSize, focalLength);
+      expectedUv = (expectedUv - math::Vector2d(0.5, 0.5)) / scale +
+          math::Vector2d(0.5, 0.5);
+    }
+    const math::Vector2d expected(expectedUv.X() * width,
+                                  expectedUv.Y() * height);
+
+    math::Vector2d distortedCentroid;
+    ASSERT_TRUE(BrightCentroid(imageDistorted, width, height,
+        distortedCentroid));
+    // the box should move by several pixels
+    EXPECT_GT(distortedCentroid.Distance(centroid), 5.0)
+        << "k1: " << _k1 << " centroid: " << centroid;
+    // and land where the model expects it
+    EXPECT_NEAR(expected.X(), distortedCentroid.X(), 1.5) << "k1: " << _k1;
+    EXPECT_NEAR(expected.Y(), distortedCentroid.Y(), 1.5) << "k1: " << _k1;
+  };
+
+  // pincushion distortion
+  checkShift(0.5, 0.2, 0.0);
+  // barrel distortion
+  checkShift(-0.3, -0.1, 0.0);
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+TEST_F(RenderPassTest,
+       GZ_UTILS_TEST_DISABLED_ON_WIN32(DistortionWideAngleEnabledLater))
+{
+  CHECK_RENDERPASS_SUPPORTED();
+  // ogre1 does not apply a distortion pass to the cubemap faces of a wide
+  // angle camera
+  CHECK_UNSUPPORTED_ENGINE("ogre");
+
+  // add resources in build dir
+  this->engine->AddResourcePath(
+      common::joinPaths(std::string(PROJECT_BUILD_PATH), "src"));
+
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.0, 0.0, 0.0);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+
+  VisualPtr root = scene->RootVisual();
+  ASSERT_NE(nullptr, root);
+
+  const unsigned int width = 256;
+  const unsigned int height = 256;
+
+  WideAngleCameraPtr camera = scene->CreateWideAngleCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(width);
+  camera->SetImageHeight(height);
+  camera->SetImageFormat(PF_R8G8B8);
+  camera->SetHFOV(2.0);
+  root->AddChild(camera);
+
+  // create a small bright box away from the image center
+  MaterialPtr white = scene->CreateMaterial();
+  white->SetDiffuse(0.0, 0.0, 0.0);
+  white->SetEmissive(1.0, 1.0, 1.0);
+
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalScale(0.2, 0.2, 0.2);
+  box->SetLocalPosition(5.0, -1.5, 1.0);
+  box->SetMaterial(white);
+  root->AddChild(box);
+
+  Image image = camera->CreateImage();
+  camera->Capture(image);
+  math::Vector2d centroid;
+  ASSERT_TRUE(BrightCentroid(image, width, height, centroid));
+
+  // A pass added disabled is not part of the camera workspaces. Enabling it
+  // later should apply it, and disabling it again should remove it.
+  for (bool afterStitching : {false, true})
+  {
+    RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+    DistortionPassPtr distortionPass =
+        std::dynamic_pointer_cast<DistortionPass>(
+        rpSystem->Create<DistortionPass>());
+    ASSERT_NE(nullptr, distortionPass);
+    distortionPass->SetK1(0.5);
+    distortionPass->SetK2(0.2);
+    distortionPass->SetWideAngleCameraAfterStitching(afterStitching);
+    distortionPass->SetEnabled(false);
+    camera->AddRenderPass(distortionPass);
+
+    math::Vector2d newCentroid;
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_LT(newCentroid.Distance(centroid), 0.5)
+        << "after stitching: " << afterStitching << ", added disabled";
+
+    distortionPass->SetEnabled(true);
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_GT(newCentroid.Distance(centroid), 5.0)
+        << "after stitching: " << afterStitching << ", enabled";
+
+    distortionPass->SetEnabled(false);
+    camera->Capture(image);
+    ASSERT_TRUE(BrightCentroid(image, width, height, newCentroid));
+    EXPECT_LT(newCentroid.Distance(centroid), 0.5)
+        << "after stitching: " << afterStitching << ", disabled again";
+
+    camera->RemoveRenderPass(distortionPass);
+  }
 
   // Clean up
   engine->DestroyScene(scene);
@@ -877,4 +1152,173 @@ TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(LensFlareWideAnglePass))
   CHECK_RENDERPASS_SUPPORTED();
 
   TestLensFlare(this->engine, true);
+}
+
+/////////////////////////////////////////////////
+// A pass with shaders of the user's: its uniforms, its textures and its
+// callback reach the image, and shaders that are missing or do not compile
+// disable the pass instead of failing the camera.
+TEST_F(RenderPassTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(ShaderPass))
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+  CHECK_RENDERPASS_SUPPORTED();
+  if (this->engine->GraphicsAPI() != GraphicsAPI::OPENGL)
+    GTEST_SKIP() << "Shader passes are GLSL, for OpenGL only";
+
+  RenderPassSystemPtr rpSystem = this->engine->RenderPassSystem();
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetBackgroundColor(0.0, 0.0, 0.0);
+  VisualPtr root = scene->RootVisual();
+
+  constexpr unsigned int kSize = 32u;
+  CameraPtr camera = scene->CreateCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetImageWidth(kSize);
+  camera->SetImageHeight(kSize);
+  root->AddChild(camera);
+
+  Image image = camera->CreateImage();
+  const unsigned int channels = PixelUtil::ChannelCount(camera->ImageFormat());
+  // The colour at a pixel
+  const auto at = [&](unsigned int _u, unsigned int _v)
+  {
+    const unsigned char *data = image.Data<unsigned char>();
+    const unsigned int i = (_v * kSize + _u) * channels;
+    return std::array<int, 3>{{data[i], data[i + 1], data[i + 2]}};
+  };
+  camera->Capture(image);
+  const std::array<int, 3> black{{0, 0, 0}};
+  ASSERT_EQ(black, at(kSize / 2, kSize / 2));
+
+  const std::string programs = common::joinPaths(
+      this->TEST_MEDIA_PATH, "materials", "programs");
+  ShaderPassPtr pass = std::dynamic_pointer_cast<ShaderPass>(
+      rpSystem->Create<ShaderPass>());
+  ASSERT_NE(nullptr, pass);
+  pass->SetShaders("", common::joinPaths(programs, "shader_pass_fs.glsl"));
+  EXPECT_EQ("", pass->VertexShader());
+  (*pass->FragmentShaderParams())["gain"] = 1.0f;
+  auto &tint = (*pass->FragmentShaderParams())["tint"];
+  tint.InitializeBuffer(3);
+  float none[3] = {0.0f, 0.0f, 0.0f};
+  tint.UpdateBuffer(none);
+  // A uniform the shader does not have: warned about, not fatal
+  (*pass->FragmentShaderParams())["nothing"] = 2.0f;
+  int frames = 0;
+  pass->SetPreRenderCallback([&frames](const CameraPtr &) { ++frames; });
+  camera->AddRenderPass(pass);
+
+  // No data texture yet: zeros, the image as it was
+  camera->Capture(image);
+  EXPECT_TRUE(pass->IsEnabled());
+  EXPECT_EQ(black, at(kSize / 2, kSize / 2));
+  EXPECT_EQ(1, frames);
+
+  // A tint
+  float red[3] = {1.0f, 0.0f, 0.0f};
+  tint.UpdateBuffer(red);
+  camera->Capture(image);
+  EXPECT_EQ((std::array<int, 3>{{255, 0, 0}}), at(kSize / 2, kSize / 2));
+  EXPECT_EQ(2, frames);
+
+  // One texture: green on the left, blue on the right
+  tint.UpdateBuffer(none);
+  const unsigned char texels[8] = {0, 255, 0, 255, 0, 0, 255, 255};
+  EXPECT_FALSE(pass->SetTexture("dataTexture", nullptr, 2, 1, PF_R8G8B8A8));
+  EXPECT_FALSE(pass->SetTexture("dataTexture", texels, 2, 1, PF_R8G8B8));
+  EXPECT_FALSE(pass->SetTexture("", texels, 2, 1, PF_R8G8B8A8));
+  EXPECT_FALSE(pass->SetTexture("inputTexture", texels, 2, 1, PF_R8G8B8A8));
+  // A texture the shader does not have: warned about, not fatal
+  EXPECT_TRUE(pass->SetTexture("noTexture", texels, 2, 1, PF_R8G8B8A8));
+  ASSERT_TRUE(pass->SetTexture("dataTexture", texels, 2, 1, PF_R8G8B8A8));
+  camera->Capture(image);
+  const auto left = at(kSize / 4, kSize / 2);
+  const auto right = at(3 * kSize / 4, kSize / 2);
+  EXPECT_LT(left[0], 10);
+  EXPECT_GT(left[1], 200);
+  EXPECT_LT(left[2], 60);
+  EXPECT_LT(right[0], 10);
+  EXPECT_LT(right[1], 60);
+  EXPECT_GT(right[2], 200);
+
+  // A second texture, of another size and format, next to the first
+  const float gray[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  ASSERT_TRUE(pass->SetTexture("maskTexture", gray, 2, 2, PF_FLOAT32_R));
+  camera->Capture(image);
+  EXPECT_TRUE(pass->IsEnabled());
+  EXPECT_EQ((std::array<int, 3>{{255, left[1], left[2]}}),
+            at(kSize / 4, kSize / 2));
+  EXPECT_EQ((std::array<int, 3>{{255, right[1], right[2]}}),
+            at(3 * kSize / 4, kSize / 2));
+
+  // Changing one leaves the other as it was
+  const unsigned char zero = 0;
+  ASSERT_TRUE(pass->SetTexture("maskTexture", &zero, 1, 1, PF_L8));
+  camera->Capture(image);
+  EXPECT_EQ(left, at(kSize / 4, kSize / 2));
+  EXPECT_EQ(right, at(3 * kSize / 4, kSize / 2));
+
+  // Set from the callback, for the frame it is called for
+  pass->SetPreRenderCallback([&](const CameraPtr &_camera)
+  {
+    EXPECT_EQ(camera.get(), _camera.get());
+    (*pass->FragmentShaderParams())["gain"] = 0.0f;
+  });
+  camera->Capture(image);
+  EXPECT_EQ(black, at(kSize / 4, kSize / 2));
+  pass->SetPreRenderCallback(nullptr);
+  camera->RemoveRenderPass(pass);
+
+  // Uniforms of the vertex shader: the fragment shader draws its colour
+  ShaderPassPtr vertex = std::dynamic_pointer_cast<ShaderPass>(
+      rpSystem->Create<ShaderPass>());
+  vertex->SetShaders(common::joinPaths(programs, "shader_pass_vs.glsl"),
+      common::joinPaths(programs, "shader_pass_color_fs.glsl"));
+  auto &color = (*vertex->VertexShaderParams())["color"];
+  color.InitializeBuffer(3);
+  float green[3] = {0.0f, 1.0f, 0.0f};
+  color.UpdateBuffer(green);
+  (*vertex->VertexShaderParams())["scale"] = 1.0f;
+  // A uniform the shader does not have: warned about, not fatal
+  (*vertex->VertexShaderParams())["nothing"] = 2.0f;
+  camera->AddRenderPass(vertex);
+  camera->Capture(image);
+  EXPECT_TRUE(vertex->IsEnabled());
+  EXPECT_EQ((std::array<int, 3>{{0, 255, 0}}), at(kSize / 2, kSize / 2));
+  (*vertex->VertexShaderParams())["scale"] = 0.0f;
+  camera->Capture(image);
+  EXPECT_EQ(black, at(kSize / 2, kSize / 2));
+  camera->RemoveRenderPass(vertex);
+
+  // A shader that is missing: the pass is disabled and the camera renders
+  // without it
+  ShaderPassPtr missing = std::dynamic_pointer_cast<ShaderPass>(
+      rpSystem->Create<ShaderPass>());
+  missing->SetShaders("", common::joinPaths(programs,
+                                            "no_such_shader_fs.glsl"));
+  camera->AddRenderPass(missing);
+  camera->Capture(image);
+  EXPECT_FALSE(missing->IsEnabled());
+  EXPECT_EQ(black, at(kSize / 2, kSize / 2));
+  camera->RemoveRenderPass(missing);
+
+  // A shader that does not compile: Ogre compiles it when it is first drawn,
+  // and throws from that frame; from the next, the pass is disabled and the
+  // image is as without it
+  ShaderPassPtr broken = std::dynamic_pointer_cast<ShaderPass>(
+      rpSystem->Create<ShaderPass>());
+  broken->SetShaders("", common::joinPaths(programs,
+                                           "shader_pass_broken_fs.glsl"));
+  camera->AddRenderPass(broken);
+  EXPECT_ANY_THROW(camera->Capture(image));
+  for (int i = 0; i < 3; ++i)
+  {
+    EXPECT_NO_THROW(camera->Capture(image));
+    EXPECT_FALSE(broken->IsEnabled());
+    EXPECT_EQ(black, at(kSize / 2, kSize / 2));
+  }
+  camera->RemoveRenderPass(broken);
+
+  engine->DestroyScene(scene);
 }

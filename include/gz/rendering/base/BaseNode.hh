@@ -566,6 +566,13 @@ namespace gz
     template <class T>
     void BaseNode<T>::SetLocalScale(const math::Vector3d &_scale)
     {
+      if (!_scale.IsFinite())
+      {
+        gzerr << "Unable to set non-finite scale [" << _scale
+               << "] to node [" << this->Name() << "]" << std::endl;
+        return;
+      }
+
       math::Pose3d rawPose = this->LocalPose();
       this->SetLocalScaleImpl(_scale);
       this->SetLocalPose(rawPose);

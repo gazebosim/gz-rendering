@@ -100,6 +100,14 @@ namespace gz
       /// \return Active axis of transform
       public: virtual math::Vector3d ActiveAxis() const;
 
+      /// \brief Set the hovered transform axis. This highlights the axis visual
+      /// \param[in] _axis Transform axis vector
+      public: virtual void SetHoveredAxis(const math::Vector3d &_axis);
+
+      /// \brief Get the current hovered axis of transform
+      /// \return Hovered axis of transform
+      public: virtual math::Vector3d HoveredAxis() const;
+
       /// \brief Get the axis of transform represented by the given node id
       /// \param[in] _id Id of the node to check
       /// \return Transform axis

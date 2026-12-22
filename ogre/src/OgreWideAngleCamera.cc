@@ -158,6 +158,34 @@ void OgreWideAngleCamera::DestroyRenderTexture()
 }
 
 //////////////////////////////////////////////////
+void OgreWideAngleCamera::SetNearClipPlane(const double _near)
+{
+  BaseWideAngleCamera::SetNearClipPlane(_near);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setNearClipDistance(
+          static_cast<Ogre::Real>(this->nearClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
+void OgreWideAngleCamera::SetFarClipPlane(const double _far)
+{
+  BaseWideAngleCamera::SetFarClipPlane(_far);
+  for (unsigned int i = 0u; i < this->dataPtr->kEnvCameraCount; ++i)
+  {
+    if (this->dataPtr->envCameras[i])
+    {
+      this->dataPtr->envCameras[i]->setFarClipDistance(
+          static_cast<Ogre::Real>(this->farClip));
+    }
+  }
+}
+
+//////////////////////////////////////////////////
 void OgreWideAngleCamera::PreRender()
 {
   GZ_PROFILE("OgreWireBox::PreRender");
@@ -232,8 +260,17 @@ void OgreWideAngleCamera::Destroy()
 
   if (this->dataPtr->envCubeMapTexture)
   {
-    Ogre::TextureManager::getSingleton().remove(
-      this->dataPtr->envCubeMapTexture->getName());
+    const auto textureName = this->dataPtr->envCubeMapTexture->getName();
+    // WideLensMap is shared. Only unbind this camera's cube map.
+    if (!this->dataPtr->compMat.isNull())
+    {
+      auto *pass = this->dataPtr->compMat->getTechnique(0)->getPass(0);
+      auto *unit = pass->getNumTextureUnitStates() ?
+          pass->getTextureUnitState(0) : nullptr;
+      if (unit && unit->getTextureName() == textureName)
+        unit->setBlank();
+    }
+    Ogre::TextureManager::getSingleton().remove(textureName);
     this->dataPtr->envCubeMapTexture = nullptr;
   }
 
@@ -244,12 +281,7 @@ void OgreWideAngleCamera::Destroy()
     this->dataPtr->ogreRenderTexture = nullptr;
   }
 
-  if (!this->dataPtr->compMat.isNull())
-  {
-    Ogre::MaterialManager::getSingleton().remove(
-        this->dataPtr->compMat->getName());
-    this->dataPtr->compMat.setNull();
-  }
+  this->dataPtr->compMat.setNull();
 
   this->DestroyRenderTexture();
   BaseWideAngleCamera::Destroy();
@@ -457,10 +489,10 @@ void OgreWideAngleCamera::CreateWideAngleTexture()
   double vfov = 2.0 * atan(tan(this->HFOV().Radian() / 2.0) / ratio);
   this->dataPtr->ogreCamera->setAspectRatio(ratio);
   // Setting the fov is likely not necessary for the ogreCamera but
-  // clamp to max fov supported by ogre to avoid issues with building the
-  // frustum
+  // clamp strictly below pi in float precision to avoid invalid frustum
+  // extents (tan(float(GZ_PI) / 2) is negative)
   this->dataPtr->ogreCamera->setFOVy(Ogre::Radian(
-      Ogre::Real(std::clamp(vfov, 0.0, GZ_PI))));
+      static_cast<Ogre::Real>(std::clamp(vfov, 1e-4, GZ_PI - 1e-4))));
 
   // create the env cameras and textures
   this->CreateEnvCameras();

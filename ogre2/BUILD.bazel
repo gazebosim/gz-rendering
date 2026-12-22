@@ -128,6 +128,8 @@ test_sources = glob(
             "//:gz-rendering",
             "@googletest//:gtest",
             "@googletest//:gtest_main",
+            "@gz-utils//:ExtraTestMacros",
+            "@ogre-next//:ogre-main",
         ],
     )
     for src in test_sources

@@ -153,9 +153,30 @@ TEST_F(GizmoVisualTest, Material)
   // the active axis material should be the same as before
   EXPECT_EQ(activeMat, xMat3);
 
+  // test hovered axis material (opaque axis color, distinct from default
+  // semi-transparent and active yellow materials)
+  gizmo->SetActiveAxis(math::Vector3d::Zero);
+  gizmo->SetHoveredAxis(math::Vector3d::UnitY);
+  EXPECT_EQ(math::Vector3d::UnitY, gizmo->HoveredAxis());
+  gizmo->PreRender();
+  MaterialPtr xMatHover = xtrans->Material();
+  MaterialPtr yMatHover = ytrans->Material();
+  MaterialPtr zMatHover = ztrans->Material();
+  EXPECT_EQ(xMat, xMatHover);
+  EXPECT_NE(yMat, yMatHover);
+  EXPECT_NE(activeMat, yMatHover);
+  EXPECT_LT(yMatHover->Transparency(), yMat->Transparency());
+  EXPECT_EQ(zMat, zMatHover);
+
+  // active axis takes precedence over hovered axis
+  gizmo->SetActiveAxis(math::Vector3d::UnitY);
+  gizmo->PreRender();
+  EXPECT_EQ(activeMat, ytrans->Material());
+
   // reset mode and verify all axes now have the original materials
   gizmo->SetTransformMode(TransformMode::TM_NONE);
   EXPECT_EQ(TransformMode::TM_NONE, gizmo->Mode());
+  EXPECT_EQ(math::Vector3d::Zero, gizmo->HoveredAxis());
   gizmo->PreRender();
   MaterialPtr xMat4 = xtrans->Material();
   MaterialPtr yMat4 = ytrans->Material();

@@ -22,4 +22,15 @@ namespace gz::rendering
 
 GizmoVisual::~GizmoVisual() = default;
 
+//////////////////////////////////////////////////
+void GizmoVisual::SetHoveredAxis(const math::Vector3d &/*_axis*/)
+{
+}
+
+//////////////////////////////////////////////////
+math::Vector3d GizmoVisual::HoveredAxis() const
+{
+  return math::Vector3d::Zero;
+}
+
 }  // namespace gz::rendering

@@ -75,9 +75,15 @@ TEST_F(TransformControllerTest, TransformControl)
   transformControl.SetActiveAxis(math::Vector3d::UnitZ);
   EXPECT_EQ(math::Vector3d::UnitZ, transformControl.ActiveAxis());
 
-  // test setting transform mode
+  // test setting hovered axis
+  EXPECT_EQ(math::Vector3d::Zero, transformControl.HoveredAxis());
+  transformControl.SetHoveredAxis(math::Vector3d::UnitX);
+  EXPECT_EQ(math::Vector3d::UnitX, transformControl.HoveredAxis());
+
+  // test setting transform mode clears hovered axis
   transformControl.SetTransformMode(TransformMode::TM_ROTATION);
   EXPECT_EQ(TransformMode::TM_ROTATION, transformControl.Mode());
+  EXPECT_EQ(math::Vector3d::Zero, transformControl.HoveredAxis());
 
   // verify active state
   transformControl.Start();

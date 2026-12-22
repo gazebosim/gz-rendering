@@ -740,8 +740,10 @@ void Ogre2DynamicRenderable::GenerateNormals(Ogre::OperationType _opType,
 void Ogre2DynamicRenderable::GenerateColors(Ogre::OperationType _opType,
   const std::vector<math::Vector3d> &_vertices, float *_vbuffer)
 {
-  // Skip if colors haven't been setup per-vertex correctly.
-  if (_vertices.size() != this->dataPtr->colors.size())
+  // Skip if colors haven't been setup per-vertex correctly, or there are
+  // none (e.g. a lidar scan with no hits), since the rest of the buffer
+  // takes the last color.
+  if (_vertices.empty() || _vertices.size() != this->dataPtr->colors.size())
     return;
 
   // Each vertex occupies 6 elements in the vbuffer float array. Normally,

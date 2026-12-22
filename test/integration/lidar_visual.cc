@@ -20,6 +20,7 @@
 #include "CommonRenderingTest.hh"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <random>
@@ -595,7 +596,9 @@ std::vector<unsigned char> UpdateAndCapture(LidarScene &_s,
   return std::vector<unsigned char>(data, data + image.MemorySize());
 }
 
-/// \brief Number of bytes that differ between two images
+/// \brief Number of bytes that differ by more than 2 between two images.
+/// Overlapping transparent triangles (e.g. at the lidar origin) can blend
+/// in a different order in another scene, which changes a byte by 1.
 size_t DiffBytes(const std::vector<unsigned char> &_a,
     const std::vector<unsigned char> &_b)
 {
@@ -603,7 +606,7 @@ size_t DiffBytes(const std::vector<unsigned char> &_a,
     return std::max(_a.size(), _b.size());
   size_t diff = 0;
   for (size_t i = 0; i < _a.size(); ++i)
-    diff += _a[i] != _b[i];
+    diff += std::abs(static_cast<int>(_a[i]) - static_cast<int>(_b[i])) > 2;
   return diff;
 }
 
@@ -612,6 +615,22 @@ size_t NonBlackBytes(const std::vector<unsigned char> &_a)
 {
   return static_cast<size_t>(std::count_if(_a.begin(), _a.end(),
       [](unsigned char _c) { return _c != 0; }));
+}
+
+/// \brief Image of a new lidar visual given only _scan. Its scene is
+/// destroyed before returning, so that tests keep one scene at a time:
+/// ogre2 scenes share one shadow node definition, which a new scene
+/// replaces while the other scenes' workspaces still use it.
+std::vector<unsigned char> NewVisualImage(RenderEngine *_engine,
+    const std::string &_name, LidarVisualType _type, bool _displayNonHitting,
+    unsigned int _horizontal, unsigned int _vertical,
+    const std::vector<double> &_scan)
+{
+  LidarScene s = CreateLidarScene(_engine, _name, _type, _displayNonHitting,
+      _horizontal, _vertical);
+  const auto image = UpdateAndCapture(s, _scan);
+  _engine->DestroyScene(s.scene);
+  return image;
 }
 
 const LidarVisualType kDrawnTypes[] = {LidarVisualType::LVT_RAY_LINES,
@@ -649,18 +668,15 @@ TEST_F(LidarVisualTest,
       for (int i = 0; i < 4; ++i)
         UpdateAndCapture(updated, i % 2 == 0 ? scan0 : scan1);
       const auto updatedImage = UpdateAndCapture(updated, scan1);
+      engine->DestroyScene(updated.scene);
 
-      LidarScene fresh = CreateLidarScene(engine,
+      const auto freshImage = NewVisualImage(engine,
           "fresh_" + std::to_string(sceneCount), type, nonHitting,
-          horizontal, vertical);
-      const auto freshImage = UpdateAndCapture(fresh, scan1);
+          horizontal, vertical, scan1);
       ++sceneCount;
 
       EXPECT_GT(NonBlackBytes(freshImage), 0u);
       EXPECT_EQ(0u, DiffBytes(updatedImage, freshImage));
-
-      engine->DestroyScene(updated.scene);
-      engine->DestroyScene(fresh.scene);
     }
   }
 }
@@ -693,40 +709,78 @@ TEST_F(LidarVisualTest,
       UpdateAndCapture(updated, scan8);
       updated.lidar->SetVerticalRayCount(4);
       const auto updatedImage = UpdateAndCapture(updated, scan4);
+      engine->DestroyScene(updated.scene);
 
-      LidarScene fresh = CreateLidarScene(engine,
+      const auto freshImage = NewVisualImage(engine,
           "shrink_fresh_" + std::to_string(sceneCount), type, nonHitting,
-          horizontal, 4);
-      const auto freshImage = UpdateAndCapture(fresh, scan4);
+          horizontal, 4, scan4);
       ++sceneCount;
       EXPECT_EQ(0u, DiffBytes(updatedImage, freshImage))
           << (nonHitting ? "shown" : "hidden");
-      engine->DestroyScene(updated.scene);
-      engine->DestroyScene(fresh.scene);
     }
 
     // shown -> hidden -> shown
-    LidarScene toggled = CreateLidarScene(engine,
-        "toggle_" + std::to_string(sceneCount), type, true, horizontal, 8);
-    LidarScene freshShown = CreateLidarScene(engine,
+    const auto shownImage = NewVisualImage(engine,
         "toggle_shown_" + std::to_string(sceneCount), type, true,
-        horizontal, 8);
-    LidarScene freshHidden = CreateLidarScene(engine,
+        horizontal, 8, scan8);
+    const auto hiddenImage = NewVisualImage(engine,
         "toggle_hidden_" + std::to_string(sceneCount), type, false,
-        horizontal, 8);
-    ++sceneCount;
-    const auto shownImage = UpdateAndCapture(freshShown, scan8);
-    const auto hiddenImage = UpdateAndCapture(freshHidden, scan8);
+        horizontal, 8, scan8);
     EXPECT_NE(0u, DiffBytes(shownImage, hiddenImage));
 
+    LidarScene toggled = CreateLidarScene(engine,
+        "toggle_" + std::to_string(sceneCount), type, true, horizontal, 8);
+    ++sceneCount;
     EXPECT_EQ(0u, DiffBytes(UpdateAndCapture(toggled, scan8), shownImage));
     toggled.lidar->SetDisplayNonHitting(false);
     EXPECT_EQ(0u, DiffBytes(UpdateAndCapture(toggled, scan8), hiddenImage));
     toggled.lidar->SetDisplayNonHitting(true);
     EXPECT_EQ(0u, DiffBytes(UpdateAndCapture(toggled, scan8), shownImage));
-
     engine->DestroyScene(toggled.scene);
-    engine->DestroyScene(freshShown.scene);
-    engine->DestroyScene(freshHidden.scene);
+  }
+}
+
+/////////////////////////////////////////////////
+/// \brief A scan where no ray hits anything, with non-hitting rays hidden,
+/// draws nothing, and the visual still draws the next scan correctly.
+TEST_F(LidarVisualTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(AllRaysMissHidden))
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+#ifdef __APPLE__
+  GTEST_SKIP() << "Unsupported on apple, see issue #35.";
+#endif
+
+  const unsigned int horizontal = 200;
+  const unsigned int vertical = 8;
+  const auto scan = RandomScan(5, horizontal, vertical);
+  const std::vector<double> noHits(horizontal * vertical,
+      std::numeric_limits<double>::infinity());
+
+  int sceneCount = 0;
+  for (auto type : kDrawnTypes)
+  {
+    SCOPED_TRACE("type " + std::to_string(static_cast<int>(type)));
+
+    const auto freshNoHits = NewVisualImage(engine,
+        "miss_fresh_" + std::to_string(sceneCount), type, false, horizontal,
+        vertical, noHits);
+    const auto freshScan = NewVisualImage(engine,
+        "miss_fresh_scan_" + std::to_string(sceneCount), type, false,
+        horizontal, vertical, scan);
+
+    // Only triangle strips draw something: the dead zone around the origin.
+    if (type != LidarVisualType::LVT_TRIANGLE_STRIPS)
+      EXPECT_EQ(0u, NonBlackBytes(freshNoHits));
+    EXPECT_GT(NonBlackBytes(freshScan), 0u);
+
+    // A visual that drew a scan before looks the same as a new one.
+    LidarScene updated = CreateLidarScene(engine,
+        "miss_" + std::to_string(sceneCount), type, false, horizontal,
+        vertical);
+    ++sceneCount;
+    UpdateAndCapture(updated, scan);
+    EXPECT_EQ(0u, DiffBytes(UpdateAndCapture(updated, noHits), freshNoHits));
+    EXPECT_EQ(0u, DiffBytes(UpdateAndCapture(updated, scan), freshScan));
+    engine->DestroyScene(updated.scene);
   }
 }

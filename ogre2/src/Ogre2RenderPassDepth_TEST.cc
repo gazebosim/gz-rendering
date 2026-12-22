@@ -24,6 +24,8 @@
 #include <memory>
 #include <string>
 
+#include <gz/utils/ExtraTestMacros.hh>
+
 #include "gz/rendering/Camera.hh"
 #include "gz/rendering/Image.hh"
 #include "gz/rendering/Scene.hh"
@@ -130,7 +132,9 @@ int SrgbByte(double _value)
 }  // namespace
 
 /// \brief A camera looking along +x at a box, with and without
-/// anti-aliasing
+/// anti-aliasing.
+/// Linux only: on macOS the loaded engine plugin is a separate copy of the
+/// ogre2 library this test links to, and adding items to the scene fails.
 class Ogre2RenderPassDepthTest : public testing::TestWithParam<unsigned int>
 {
   // Documentation inherited
@@ -242,7 +246,8 @@ class Ogre2RenderPassDepthTest : public testing::TestWithParam<unsigned int>
 /// A pass that reads the depth gets the depth the scene was rendered with,
 /// whatever pass comes before it and also when added after the camera has
 /// rendered; once it is removed the camera renders the scene as before.
-TEST_P(Ogre2RenderPassDepthTest, DepthReachesThePass)
+TEST_P(Ogre2RenderPassDepthTest,
+       GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(DepthReachesThePass))
 {
   // A pass that does not read the depth, before and after
   RenderPassPtr copyPass = std::make_shared<CopyPass>(false);
@@ -273,7 +278,8 @@ TEST_P(Ogre2RenderPassDepthTest, DepthReachesThePass)
 
 /////////////////////////////////////////////////
 /// A pass that reads the depth can be turned off and on.
-TEST_P(Ogre2RenderPassDepthTest, DisabledAndEnabledAgain)
+TEST_P(Ogre2RenderPassDepthTest,
+       GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(DisabledAndEnabledAgain))
 {
   const Image plain = this->Capture();
 
@@ -293,7 +299,8 @@ TEST_P(Ogre2RenderPassDepthTest, DisabledAndEnabledAgain)
 
 /////////////////////////////////////////////////
 /// A disabled pass is not created, so it makes no compositor resources.
-TEST_P(Ogre2RenderPassDepthTest, DisabledPassNotCreated)
+TEST_P(Ogre2RenderPassDepthTest,
+       GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(DisabledPassNotCreated))
 {
   auto depthPass = std::make_shared<CopyPass>(true);
   depthPass->SetEnabled(false);
@@ -311,7 +318,8 @@ TEST_P(Ogre2RenderPassDepthTest, DisabledPassNotCreated)
 /// A wide angle camera does not provide the depth: it leaves such a pass
 /// out, before and after stitching, and renders as without it. Other
 /// passes are still chained.
-TEST_P(Ogre2RenderPassDepthTest, WideAngleCameraSkipsThePass)
+TEST_P(Ogre2RenderPassDepthTest,
+       GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(WideAngleCameraSkipsThePass))
 {
   WideAngleCameraPtr wide = this->scene->CreateWideAngleCamera();
   ASSERT_NE(nullptr, wide);

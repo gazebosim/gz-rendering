@@ -145,8 +145,10 @@ TEST(Ogre2GaussianNoisePass,
 /// \brief Noise passes create a compositor node definition, which can't be
 /// removed with the pass: a workspace may still use it. A new pass must
 /// reuse it instead, so the number of definitions doesn't keep growing.
+/// Linux only: on macOS the loaded engine plugin is a separate copy of the
+/// ogre2 library this test links to, and adding items to the scene fails.
 TEST(Ogre2GaussianNoisePass,
-     GZ_UTILS_TEST_DISABLED_ON_WIN32(NodeDefinitionsAreReused))
+     GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(NodeDefinitionsAreReused))
 {
   RenderEngine *engine = rendering::engine("ogre2");
   if (!engine)
@@ -220,8 +222,10 @@ TEST(Ogre2GaussianNoisePass,
 /// \brief The node of a destroyed depth noise pass is only reused by depth
 /// noise passes: its quad uses a depth noise material, which is gone, so a
 /// color noise pass that took it could not render.
+/// Linux only: on macOS the loaded engine plugin is a separate copy of the
+/// ogre2 library this test links to, and adding items to the scene fails.
 TEST(Ogre2GaussianNoisePass,
-     GZ_UTILS_TEST_DISABLED_ON_WIN32(DepthNodeNotReusedForColor))
+     GZ_UTILS_TEST_ENABLED_ONLY_ON_LINUX(DepthNodeNotReusedForColor))
 {
   RenderEngine *engine = rendering::engine("ogre2");
   if (!engine)

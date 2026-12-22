@@ -15,6 +15,8 @@
  *
  */
 
+#include <algorithm>
+
 #include <gz/common/Console.hh>
 #include <gz/math/Plane.hh>
 
@@ -118,10 +120,16 @@ void TransformController::Update()
   if (!this->dataPtr->camera)
     return;
 
-  // update scale
-  math::Vector3d nodePos = this->dataPtr->node->WorldPose().Pos();
-  double scale = nodePos.Distance(this->dataPtr->camera->WorldPose().Pos())
-      / 2.0;
+  // Perspective size depends on camera-space depth, not lateral distance.
+  const auto cameraPose = this->dataPtr->camera->WorldPose();
+  const auto offset = this->dataPtr->node->WorldPosition() - cameraPose.Pos();
+  double distance = offset.Length();
+  if (this->dataPtr->camera->ProjectionType() == CPT_PERSPECTIVE)
+  {
+    const auto depth = cameraPose.Rot().RotateVectorReverse(offset).X();
+    distance = std::max(depth, this->dataPtr->camera->NearClipPlane());
+  }
+  const double scale = distance / 2.0;
   this->dataPtr->gizmoVisual->SetLocalScale(scale, scale, scale);
 
   // update gizmo visual position

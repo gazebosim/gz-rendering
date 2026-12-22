@@ -258,6 +258,15 @@ using namespace gz::rendering;
 
 class BoundingBoxCameraAccuracyTest : public CommonRenderingTest
 {
+  // Documentation inherited
+  public: void TearDown() override
+  {
+    // Release connections allocated inside the render engine plugin before
+    // CommonRenderingTest::TearDown() unloads the engine library.
+    this->connections.clear();
+    CommonRenderingTest::TearDown();
+  }
+
   protected: using CameraModel = bbox_test::CameraModel;
 
   /// \brief Create a camera at the origin, looking along +X, that stores

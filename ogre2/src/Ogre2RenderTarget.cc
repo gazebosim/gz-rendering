@@ -938,16 +938,21 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
     {
       Ogre2RenderPass *ogre2RenderPass =
           dynamic_cast<Ogre2RenderPass *>(pass.get());
+
+      // A pass that reads the depth is never in a chain without it. Only
+      // passes in the chain are created: one enabled since gets its node
+      // here.
+      const bool chained = ogre2RenderPass->IsEnabled() &&
+          (_baseNodeHasDepth || !ogre2RenderPass->RequiresDepth());
+      if (chained)
+        ogre2RenderPass->CreateRenderPass();
+
       // passes without a node (e.g. nothing to do) are never connected
       if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
         continue;
       Ogre::CompositorNode *node =
           _workspace->findNodeNoThrow(
           ogre2RenderPass->OgreCompositorNodeDefinitionName());
-
-      // A pass that reads the depth is never in a chain without it
-      const bool chained = ogre2RenderPass->IsEnabled() &&
-          (_baseNodeHasDepth || !ogre2RenderPass->RequiresDepth());
 
       // check if we need to create all nodes or just update the connections.
       // if node does not exist then it means it either has not been added to
@@ -1000,25 +1005,11 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
   {
     Ogre2RenderPass *ogre2RenderPass =
         dynamic_cast<Ogre2RenderPass *>(pass.get());
-    ogre2RenderPass->CreateRenderPass();
-    inNodeDefName = ogre2RenderPass->OgreCompositorNodeDefinitionName();
-    // only connect passes that are enabled
-    if (inNodeDefName.empty() || !ogre2RenderPass->IsEnabled())
+    // Only enabled passes are created and connected, and a pass that reads
+    // the depth of the scene only when the base node provides it
+    if (!ogre2RenderPass->IsEnabled())
       continue;
-
-    if (!ogre2RenderPass->RequiresDepth())
-    {
-      workspaceDef->connect(outNodeDefName, inNodeDefName);
-    }
-    else if (_baseNodeHasDepth)
-    {
-      // The image from the previous node, and the depth from the base node
-      workspaceDef->connect(outNodeDefName, 0u, inNodeDefName, 0u);
-      workspaceDef->connect(outNodeDefName, 1u, inNodeDefName, 1u);
-      workspaceDef->connect(_baseNode, Ogre2RenderPass::kDepthInputChannel,
-          inNodeDefName, Ogre2RenderPass::kDepthInputChannel);
-    }
-    else
+    if (ogre2RenderPass->RequiresDepth() && !_baseNodeHasDepth)
     {
       static bool warned = false;
       if (!warned)
@@ -1028,6 +1019,24 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
         warned = true;
       }
       continue;
+    }
+
+    ogre2RenderPass->CreateRenderPass();
+    inNodeDefName = ogre2RenderPass->OgreCompositorNodeDefinitionName();
+    if (inNodeDefName.empty())
+      continue;
+
+    if (!ogre2RenderPass->RequiresDepth())
+    {
+      workspaceDef->connect(outNodeDefName, inNodeDefName);
+    }
+    else
+    {
+      // The image from the previous node, and the depth from the base node
+      workspaceDef->connect(outNodeDefName, 0u, inNodeDefName, 0u);
+      workspaceDef->connect(outNodeDefName, 1u, inNodeDefName, 1u);
+      workspaceDef->connect(_baseNode, Ogre2RenderPass::kDepthInputChannel,
+          inNodeDefName, Ogre2RenderPass::kDepthInputChannel);
     }
     outNodeDefName = inNodeDefName;
     ++numActiveNodes;

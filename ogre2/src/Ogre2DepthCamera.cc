@@ -259,6 +259,10 @@ void Ogre2DepthGaussianNoisePass::CreateRenderPass()
   // This function is similar to Ogre2GaussianNoisePass but duplicated here
   // for Ogre2DepthCamera.
 
+  // Created already: the chain asks for the node every frame
+  if (!this->ogreCompositorNodeDefName.empty())
+    return;
+
   static int gaussianDepthNodeCounter = 0;
 
   auto engine = Ogre2RenderEngine::Instance();

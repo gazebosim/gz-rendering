@@ -28,6 +28,7 @@
 #include "gz/rendering/Image.hh"
 #include "gz/rendering/Scene.hh"
 #include "gz/rendering/Visual.hh"
+#include "gz/rendering/WideAngleCamera.hh"
 #include "gz/rendering/ogre2/Ogre2Camera.hh"
 #include "gz/rendering/ogre2/Ogre2RenderEngine.hh"
 #include "gz/rendering/ogre2/Ogre2RenderPass.hh"
@@ -288,6 +289,73 @@ TEST_P(Ogre2RenderPassDepthTest, DisabledAndEnabledAgain)
   depthPass->SetEnabled(true);
   EXPECT_NEAR(this->DepthByte(1.0),
       Red(this->Capture(), kSize / 2, kSize / 2), 1);
+}
+
+/////////////////////////////////////////////////
+/// A disabled pass is not created, so it makes no compositor resources.
+TEST_P(Ogre2RenderPassDepthTest, DisabledPassNotCreated)
+{
+  auto depthPass = std::make_shared<CopyPass>(true);
+  depthPass->SetEnabled(false);
+  this->camera->AddRenderPass(depthPass);
+  this->Capture();
+  EXPECT_TRUE(depthPass->OgreCompositorNodeDefinitionName().empty());
+
+  depthPass->SetEnabled(true);
+  EXPECT_NEAR(this->DepthByte(1.0),
+      Red(this->Capture(), kSize / 2, kSize / 2), 1);
+  EXPECT_FALSE(depthPass->OgreCompositorNodeDefinitionName().empty());
+}
+
+/////////////////////////////////////////////////
+/// A wide angle camera does not provide the depth: it leaves such a pass
+/// out, before and after stitching, and renders as without it. Other
+/// passes are still chained.
+TEST_P(Ogre2RenderPassDepthTest, WideAngleCameraSkipsThePass)
+{
+  WideAngleCameraPtr wide = this->scene->CreateWideAngleCamera();
+  ASSERT_NE(nullptr, wide);
+  CameraLens lens;
+  lens.SetCustomMappingFunction(1.05, 4.0, AFT_TAN, 1.0, 0.0);
+  lens.SetType(MFT_CUSTOM);
+  lens.SetCutOffAngle(GZ_PI);
+  wide->SetLens(lens);
+  wide->SetHFOV(2.6);
+  wide->SetImageWidth(kSize);
+  wide->SetImageHeight(kSize);
+  wide->SetNearClipPlane(0.1);
+  wide->SetFarClipPlane(kFar);
+  wide->SetAntiAliasing(GetParam());
+  this->scene->RootVisual()->AddChild(wide);
+
+  auto capture = [&wide]()
+  {
+    Image image = wide->CreateImage();
+    wide->Update();
+    wide->Copy(image);
+    return image;
+  };
+  const Image plain = capture();
+
+  auto copyAfter = std::make_shared<CopyPass>(false);
+  copyAfter->SetWideAngleCameraAfterStitching(true);
+  auto depthAfter = std::make_shared<CopyPass>(true);
+  depthAfter->SetWideAngleCameraAfterStitching(true);
+  auto depthBefore = std::make_shared<CopyPass>(true);
+  wide->AddRenderPass(depthBefore);
+  wide->AddRenderPass(copyAfter);
+  wide->AddRenderPass(depthAfter);
+
+  for (int i = 0; i < 3; ++i)
+  {
+    SCOPED_TRACE(i);
+    EXPECT_TRUE(Same(plain, capture()));
+  }
+  EXPECT_FALSE(copyAfter->OgreCompositorNodeDefinitionName().empty());
+  EXPECT_TRUE(depthBefore->OgreCompositorNodeDefinitionName().empty());
+  EXPECT_TRUE(depthAfter->OgreCompositorNodeDefinitionName().empty());
+
+  this->scene->DestroySensor(wide);
 }
 
 INSTANTIATE_TEST_SUITE_P(AntiAliasing, Ogre2RenderPassDepthTest,

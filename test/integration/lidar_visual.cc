@@ -770,7 +770,9 @@ TEST_F(LidarVisualTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(AllRaysMissHidden))
 
     // Only triangle strips draw something: the dead zone around the origin.
     if (type != LidarVisualType::LVT_TRIANGLE_STRIPS)
+    {
       EXPECT_EQ(0u, NonBlackBytes(freshNoHits));
+    }
     EXPECT_GT(NonBlackBytes(freshScan), 0u);
 
     // A visual that drew a scan before looks the same as a new one.

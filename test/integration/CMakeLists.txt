@@ -3,6 +3,8 @@ set(TEST_TYPE "INTEGRATION")
 set(tests
   axis_visual
   boundingbox_camera
+  boundingbox_camera_accuracy
+  boundingbox_camera_item_ids
   camera
   depth_camera
   gpu_rays
@@ -14,9 +16,11 @@ set(tests
   scene
   sensor_recreate
   segmentation_camera
+  segmentation_camera_accuracy
   shadows
   sky
   thermal_camera
+  thermal_camera_accuracy
   load_unload
   waves
   wide_angle_camera

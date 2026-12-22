@@ -74,6 +74,7 @@ cc_library(
         "@gz-common//graphics",
         "@gz-common//profiler",
         "@gz-math",
+        "@gz-plugin//:core",
         "@gz-plugin//:loader",
         "@gz-utils//:ImplPtr",
         "@gz-utils//:SuppressWarning",

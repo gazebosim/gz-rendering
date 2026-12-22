@@ -66,8 +66,13 @@ Ogre2GaussianNoisePass::Ogre2GaussianNoisePass()
 //////////////////////////////////////////////////
 Ogre2GaussianNoisePass::~Ogre2GaussianNoisePass()
 {
-  ReleaseQuadNode("GaussianNoise", {this->ogreCompositorNodeDefName,
-      this->dataPtr->gaussianNoiseMatName});
+  // A depth noise pass runs this destructor too, after it released its own
+  // node to the depth pool. It has no material here: leave its node out.
+  if (!this->dataPtr->gaussianNoiseMatName.empty())
+  {
+    ReleaseQuadNode("GaussianNoise", {this->ogreCompositorNodeDefName,
+        this->dataPtr->gaussianNoiseMatName});
+  }
 }
 
 //////////////////////////////////////////////////

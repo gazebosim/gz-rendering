@@ -215,3 +215,66 @@ TEST(Ogre2GaussianNoisePass,
 
   unloadEngine(engine->Name());
 }
+
+/////////////////////////////////////////////////
+/// \brief The node of a destroyed depth noise pass is only reused by depth
+/// noise passes: its quad uses a depth noise material, which is gone, so a
+/// color noise pass that took it could not render.
+TEST(Ogre2GaussianNoisePass,
+     GZ_UTILS_TEST_DISABLED_ON_WIN32(DepthNodeNotReusedForColor))
+{
+  RenderEngine *engine = rendering::engine("ogre2");
+  if (!engine)
+    GTEST_SKIP() << "ogre2 engine is not available";
+
+  {
+    ScenePtr scene = engine->CreateScene("scene");
+    ASSERT_NE(nullptr, scene);
+    RenderPassPtr depthPass =
+        engine->RenderPassSystem()->Create<GaussianNoisePass>();
+    DepthCameraPtr depthCamera = scene->CreateDepthCamera("depth");
+    depthCamera->SetImageWidth(32);
+    depthCamera->SetImageHeight(32);
+    depthCamera->SetNearClipPlane(0.1);
+    depthCamera->SetFarClipPlane(10);
+    depthCamera->CreateDepthTexture();
+    depthCamera->AddRenderPass(depthPass);
+    scene->RootVisual()->AddChild(depthCamera);
+    depthCamera->Update();
+
+    engine->DestroyScene(scene);
+    depthCamera.reset();
+    depthPass.reset();
+  }
+
+  {
+    ScenePtr scene = engine->CreateScene("scene");
+    ASSERT_NE(nullptr, scene);
+    scene->SetBackgroundColor(0, 0, 0);
+
+    // Noise of mean 0.5 and no deviation turns the black background grey
+    RenderPassPtr colorPass =
+        engine->RenderPassSystem()->Create<GaussianNoisePass>();
+    auto noise = std::dynamic_pointer_cast<GaussianNoisePass>(colorPass);
+    ASSERT_NE(nullptr, noise);
+    noise->SetMean(0.5);
+    noise->SetStdDev(0.0);
+    CameraPtr camera = scene->CreateCamera("camera");
+    camera->SetImageWidth(32);
+    camera->SetImageHeight(32);
+    camera->AddRenderPass(colorPass);
+    scene->RootVisual()->AddChild(camera);
+    Image image = camera->CreateImage();
+    EXPECT_NO_THROW(camera->Capture(image));
+    const unsigned char *data = image.Data<unsigned char>();
+    ASSERT_NE(nullptr, data);
+    EXPECT_GT(data[0], 100u);
+    EXPECT_LT(data[0], 160u);
+
+    engine->DestroyScene(scene);
+    camera.reset();
+    colorPass.reset();
+  }
+
+  unloadEngine(engine->Name());
+}

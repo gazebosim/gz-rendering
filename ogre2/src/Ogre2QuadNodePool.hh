@@ -48,7 +48,8 @@ struct Ogre2QuadNode
 /// workspace made before the render pass was destroyed may still use it.
 /// Reusing it keeps the number of node definitions at the most render
 /// passes alive at once, instead of growing with every pass created.
-/// Nothing is done if Ogre is already gone.
+/// A node without a material is not kept. Nothing is done if Ogre is
+/// already gone.
 /// \param[in] _pool Name of the pool, one per kind of render pass
 /// \param[in] _node The node of the destroyed render pass
 GZ_RENDERING_OGRE2_HIDDEN

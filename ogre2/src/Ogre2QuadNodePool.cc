@@ -68,7 +68,8 @@ void ReleaseQuadNode(const std::string &_pool, const Ogre2QuadNode &_node)
   if (!_node.materialName.empty())
     materialManager->remove(_node.materialName);
 
-  if (!_node.nodeDefName.empty())
+  // A node is reused with a new copy of its material, so it needs one
+  if (!_node.nodeDefName.empty() && !_node.materialName.empty())
   {
     std::lock_guard<std::mutex> lock(g_poolsMutex);
     g_pools[_pool].push_back(_node);

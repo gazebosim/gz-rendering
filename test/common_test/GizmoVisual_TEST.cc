@@ -16,6 +16,7 @@
 */
 
 #include <gtest/gtest.h>
+#include <array>
 #include <string>
 
 #include "CommonRenderingTest.hh"
@@ -101,89 +102,152 @@ TEST_F(GizmoVisualTest, Material)
   GizmoVisualPtr gizmo = scene->CreateGizmoVisual();
   ASSERT_NE(nullptr, gizmo);
 
-  // get all original axis materials
-  VisualPtr xtrans = gizmo->ChildByAxis(TransformAxis::TA_TRANSLATION_X);
-  EXPECT_NE(nullptr, xtrans);
-  EXPECT_EQ(TransformAxis::TA_TRANSLATION_X, gizmo->AxisById(xtrans->Id()));
-  MaterialPtr xMat = xtrans->Material();
-  EXPECT_NE(nullptr, xMat);
+  struct ModeAxes
+  {
+    const char *name;
+    TransformMode mode;
+    std::array<TransformAxis, 3> axes;
+  };
 
-  VisualPtr ytrans = gizmo->ChildByAxis(TransformAxis::TA_TRANSLATION_Y);
-  EXPECT_NE(nullptr, ytrans);
-  EXPECT_EQ(TransformAxis::TA_TRANSLATION_Y, gizmo->AxisById(ytrans->Id()));
-  MaterialPtr yMat = ytrans->Material();
-  EXPECT_NE(nullptr, yMat);
+  const std::array<ModeAxes, 3> modes =
+  {{
+    {
+      "translation",
+      TransformMode::TM_TRANSLATION,
+      {
+        TransformAxis::TA_TRANSLATION_X,
+        TransformAxis::TA_TRANSLATION_Y,
+        TransformAxis::TA_TRANSLATION_Z
+      }
+    },
+    {
+      "rotation",
+      TransformMode::TM_ROTATION,
+      {
+        TransformAxis::TA_ROTATION_X,
+        TransformAxis::TA_ROTATION_Y,
+        TransformAxis::TA_ROTATION_Z
+      }
+    },
+    {
+      "scale",
+      TransformMode::TM_SCALE,
+      {
+        TransformAxis::TA_SCALE_X,
+        TransformAxis::TA_SCALE_Y,
+        TransformAxis::TA_SCALE_Z
+      }
+    }
+  }};
 
-  VisualPtr ztrans = gizmo->ChildByAxis(TransformAxis::TA_TRANSLATION_Z);
-  EXPECT_NE(nullptr, ztrans);
-  EXPECT_EQ(TransformAxis::TA_TRANSLATION_Z, gizmo->AxisById(ztrans->Id()));
-  MaterialPtr zMat = ztrans->Material();
-  EXPECT_NE(nullptr, zMat);
+  const std::array<math::Vector3d, 3> axisVectors =
+  {
+    math::Vector3d::UnitX,
+    math::Vector3d::UnitY,
+    math::Vector3d::UnitZ
+  };
 
-  // set mode and active axis
-  gizmo->SetTransformMode(TransformMode::TM_TRANSLATION);
-  EXPECT_EQ(TransformMode::TM_TRANSLATION, gizmo->Mode());
-  gizmo->SetActiveAxis(math::Vector3d::UnitZ);
-  EXPECT_EQ(math::Vector3d::UnitZ, gizmo->ActiveAxis());
+  MaterialPtr sharedActiveMat;
 
-  // pre-render to verify that material of active axis changed.
-  gizmo->PreRender();
-  MaterialPtr xMat2 = xtrans->Material();
-  MaterialPtr yMat2 = ytrans->Material();
-  MaterialPtr zMat2 = ztrans->Material();
-  EXPECT_EQ(xMat, xMat2);
-  EXPECT_EQ(yMat, yMat2);
-  EXPECT_NE(zMat, zMat2);
+  for (const auto &modeAxes : modes)
+  {
+    SCOPED_TRACE(modeAxes.name);
 
-  MaterialPtr activeMat = zMat2;
+    // get all original axis materials
+    std::array<VisualPtr, 3> axisVisuals;
+    std::array<MaterialPtr, 3> origMats;
+    for (size_t i = 0; i < modeAxes.axes.size(); ++i)
+    {
+      axisVisuals[i] = gizmo->ChildByAxis(modeAxes.axes[i]);
+      ASSERT_NE(nullptr, axisVisuals[i]);
+      EXPECT_EQ(modeAxes.axes[i], gizmo->AxisById(axisVisuals[i]->Id()));
+      origMats[i] = axisVisuals[i]->Material();
+      ASSERT_NE(nullptr, origMats[i]);
+    }
 
-  // set different active axis
-  gizmo->SetActiveAxis(math::Vector3d::UnitX);
-  EXPECT_EQ(math::Vector3d::UnitX, gizmo->ActiveAxis());
+    // set mode
+    gizmo->SetTransformMode(modeAxes.mode);
+    EXPECT_EQ(modeAxes.mode, gizmo->Mode());
 
-  // pre-render to verify that material of active axis.
-  gizmo->PreRender();
-  MaterialPtr xMat3 = xtrans->Material();
-  MaterialPtr yMat3 = ytrans->Material();
-  MaterialPtr zMat3 = ztrans->Material();
-  EXPECT_NE(xMat, xMat3);
-  EXPECT_EQ(yMat, yMat3);
-  EXPECT_EQ(zMat, zMat3);
+    // verify that activating each axis highlights only that axis and reuses
+    // the same shared active material (AM_ACTIVE) everywhere
+    MaterialPtr activeMat;
+    for (size_t i = 0; i < axisVectors.size(); ++i)
+    {
+      gizmo->SetActiveAxis(axisVectors[i]);
+      EXPECT_EQ(axisVectors[i], gizmo->ActiveAxis());
+      gizmo->PreRender();
 
-  // the active axis material should be the same as before
-  EXPECT_EQ(activeMat, xMat3);
+      for (size_t j = 0; j < axisVisuals.size(); ++j)
+      {
+        if (j == i)
+        {
+          EXPECT_NE(origMats[j], axisVisuals[j]->Material());
+          if (!activeMat)
+          {
+            activeMat = axisVisuals[j]->Material();
+            if (sharedActiveMat)
+              EXPECT_EQ(sharedActiveMat, activeMat);
+            else
+              sharedActiveMat = activeMat;
+          }
+          else
+          {
+            EXPECT_EQ(activeMat, axisVisuals[j]->Material());
+          }
+        }
+        else
+        {
+          EXPECT_EQ(origMats[j], axisVisuals[j]->Material());
+        }
+      }
+    }
 
-  // test hovered axis material (opaque axis color, distinct from default
-  // semi-transparent and active yellow materials)
-  gizmo->SetActiveAxis(math::Vector3d::Zero);
-  gizmo->SetHoveredAxis(math::Vector3d::UnitY);
-  EXPECT_EQ(math::Vector3d::UnitY, gizmo->HoveredAxis());
-  gizmo->PreRender();
-  MaterialPtr xMatHover = xtrans->Material();
-  MaterialPtr yMatHover = ytrans->Material();
-  MaterialPtr zMatHover = ztrans->Material();
-  EXPECT_EQ(xMat, xMatHover);
-  EXPECT_NE(yMat, yMatHover);
-  EXPECT_NE(activeMat, yMatHover);
-  EXPECT_LT(yMatHover->Transparency(), yMat->Transparency());
-  EXPECT_EQ(zMat, zMatHover);
+    // test hovered axis material (opaque axis color, distinct from default
+    // semi-transparent and active yellow materials) and active precedence
+    for (size_t i = 0; i < axisVectors.size(); ++i)
+    {
+      gizmo->SetActiveAxis(math::Vector3d::Zero);
+      gizmo->SetHoveredAxis(axisVectors[i]);
+      EXPECT_EQ(axisVectors[i], gizmo->HoveredAxis());
+      gizmo->PreRender();
 
-  // active axis takes precedence over hovered axis
-  gizmo->SetActiveAxis(math::Vector3d::UnitY);
-  gizmo->PreRender();
-  EXPECT_EQ(activeMat, ytrans->Material());
+      for (size_t j = 0; j < axisVisuals.size(); ++j)
+      {
+        if (j == i)
+        {
+          MaterialPtr hoverMat = axisVisuals[j]->Material();
+          EXPECT_NE(origMats[j], hoverMat);
+          EXPECT_NE(activeMat, hoverMat);
+          EXPECT_LT(hoverMat->Transparency(), origMats[j]->Transparency());
+        }
+        else
+        {
+          EXPECT_EQ(origMats[j], axisVisuals[j]->Material());
+        }
+      }
 
-  // reset mode and verify all axes now have the original materials
-  gizmo->SetTransformMode(TransformMode::TM_NONE);
-  EXPECT_EQ(TransformMode::TM_NONE, gizmo->Mode());
-  EXPECT_EQ(math::Vector3d::Zero, gizmo->HoveredAxis());
-  gizmo->PreRender();
-  MaterialPtr xMat4 = xtrans->Material();
-  MaterialPtr yMat4 = ytrans->Material();
-  MaterialPtr zMat4 = ztrans->Material();
-  EXPECT_EQ(xMat, xMat4);
-  EXPECT_EQ(yMat, yMat4);
-  EXPECT_EQ(zMat, zMat4);
+      // active axis takes precedence over hovered axis
+      gizmo->SetActiveAxis(axisVectors[i]);
+      gizmo->PreRender();
+      for (size_t j = 0; j < axisVisuals.size(); ++j)
+      {
+        if (j == i)
+          EXPECT_EQ(activeMat, axisVisuals[j]->Material());
+        else
+          EXPECT_EQ(origMats[j], axisVisuals[j]->Material());
+      }
+    }
+
+    // reset mode and verify all axes now have the original materials
+    gizmo->SetTransformMode(TransformMode::TM_NONE);
+    EXPECT_EQ(TransformMode::TM_NONE, gizmo->Mode());
+    EXPECT_EQ(math::Vector3d::Zero, gizmo->ActiveAxis());
+    EXPECT_EQ(math::Vector3d::Zero, gizmo->HoveredAxis());
+    gizmo->PreRender();
+    for (size_t j = 0; j < axisVisuals.size(); ++j)
+      EXPECT_EQ(origMats[j], axisVisuals[j]->Material());
+  }
 
   // Clean up
   engine->DestroyScene(scene);

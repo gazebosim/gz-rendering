@@ -61,12 +61,12 @@ namespace gz
 
       /// \brief Set the hovered axis in the gizmo visual
       /// \param[in] _axis Axis to be set hovered
-      public: virtual void SetHoveredAxis(const math::Vector3d &_axis);
+      public: virtual void SetHoveredAxis(const math::Vector3d &_axis) = 0;
 
       /// \brief Get the current hovered axis.
       /// \return Hovered axis
       /// \sa SetHoveredAxis
-      public: virtual math::Vector3d HoveredAxis() const;
+      public: virtual math::Vector3d HoveredAxis() const = 0;
 
       /// \brief Get the Transform axis associated with the given id.
       /// \param[in] _id  Id of the visual associated with a transform axis

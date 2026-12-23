@@ -2,6 +2,7 @@ set(TEST_TYPE "PERFORMANCE")
 
 set(tests
   boundingbox_camera
+  lidar_visual
   scene_factory
   segmentation_camera
   thermal_camera

@@ -24,6 +24,8 @@
 #endif
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <math.h>
 #include <gz/math/Helpers.hh>
 #include <gz/math/Matrix4.hh>
@@ -43,6 +45,7 @@
 
 #include "Ogre2GpuReadbackTicket.hh"
 #include "Ogre2ParticleNoiseListener.hh"
+#include "Ogre2QuadNodePool.hh"
 #include "Ogre2SharedFullscreenRect.hh"
 
 #ifdef _MSC_VER
@@ -108,12 +111,8 @@ class Ogre2DepthGaussianNoisePass : public Ogre2GaussianNoisePass
   /// \brief Destructor
   public: virtual ~Ogre2DepthGaussianNoisePass()
   {
-    // Remove the cloned material. Ogre may already be gone, e.g. the render
-    // engine was unloaded before the pass was released.
-    Ogre::MaterialManager *materialManager =
-        Ogre::MaterialManager::getSingletonPtr();
-    if (materialManager && !this->gaussianNoiseMatName.empty())
-      materialManager->remove(this->gaussianNoiseMatName);
+    ReleaseQuadNode("GaussianNoiseDepth", {this->ogreCompositorNodeDefName,
+        this->gaussianNoiseMatName});
   }
 
   // Documentation inherited.
@@ -259,6 +258,10 @@ void Ogre2DepthGaussianNoisePass::CreateRenderPass()
   // This function is similar to Ogre2GaussianNoisePass but duplicated here
   // for Ogre2DepthCamera.
 
+  // Created already: the chain asks for the node every frame
+  if (!this->ogreCompositorNodeDefName.empty())
+    return;
+
   static int gaussianDepthNodeCounter = 0;
 
   auto engine = Ogre2RenderEngine::Instance();
@@ -284,6 +287,16 @@ void Ogre2DepthGaussianNoisePass::CreateRenderPass()
   }
   if (!ogreMat->isLoaded())
     ogreMat->load();
+
+  // Reuse the node of a destroyed pass, if there is one
+  if (std::optional<Ogre2QuadNode> node = TakeQuadNode(matName))
+  {
+    this->gaussianNoiseMat = ogreMat->clone(node->materialName).get();
+    this->gaussianNoiseMatName = node->materialName;
+    this->ogreCompositorNodeDefName = node->nodeDefName;
+    return;
+  }
+
   std::string materialName = matName + "_" +
       std::to_string(gaussianDepthNodeCounter);
   this->gaussianNoiseMat = ogreMat->clone(materialName).get();
@@ -1108,6 +1121,24 @@ void Ogre2DepthCamera::Render()
 
   this->scene->StartRendering(this->ogreCamera);
 
+  // Render the scene into the color target only if there are rgb point cloud
+  // connections; otherwise just clear it. Done here, right before rendering,
+  // so a subscriber connected after PreRender() still gets colors this frame.
+  if (this->dataPtr->colorTargetDef)
+  {
+    const bool rgb = this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u;
+    const uint8_t mask = this->dataPtr->kDepthExecutionMask;
+    Ogre::CompositorPassDefVec &colorPasses =
+        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
+    GZ_ASSERT(colorPasses.size() > 2u,
+        "Ogre2DepthCamera color target should contain more than 2 passes");
+    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
+        "Ogre2DepthCamera color target should start with a clear pass");
+    colorPasses[0]->mExecutionMask = rgb ? ~mask : mask;
+    for (size_t i = 1; i < colorPasses.size(); ++i)
+      colorPasses[i]->mExecutionMask = rgb ? mask : ~mask;
+  }
+
   // update the compositors
   this->dataPtr->ogreCompositorWorkspace->_validateFinalTarget();
   this->dataPtr->ogreCompositorWorkspace->_beginUpdate(false);
@@ -1168,28 +1199,6 @@ void Ogre2DepthCamera::PreRender()
         static_cast<float>(this->DepthNearClipPlane()));
     psParamsFinal->setNamedConstant("far",
         static_cast<float>(this->DepthFarClipPlane()));
-  }
-
-  // Disable color target (set to clear pass) if there are no rgb point cloud
-  // connections
-  if (this->dataPtr->colorTargetDef)
-  {
-    Ogre::CompositorPassDefVec &colorPasses =
-        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
-    GZ_ASSERT(colorPasses.size() > 2u,
-        "Ogre2DepthCamera color target should contain more than 2 passes");
-    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
-        "Ogre2DepthCamera color target should start with a clear pass");
-    colorPasses[0]->mExecutionMask =
-      (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-      ~this->dataPtr->kDepthExecutionMask :this->dataPtr->kDepthExecutionMask;
-    for (size_t i = 1; i < colorPasses.size(); ++i)
-    {
-      colorPasses[i]->mExecutionMask =
-          (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-          this->dataPtr->kDepthExecutionMask :
-          ~this->dataPtr->kDepthExecutionMask;
-    }
   }
 
   // Disable particle target (set to clear pass) if there are no particles

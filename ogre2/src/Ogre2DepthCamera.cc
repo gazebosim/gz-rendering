@@ -1073,6 +1073,24 @@ void Ogre2DepthCamera::Render()
 
   this->scene->StartRendering(this->ogreCamera);
 
+  // Render the scene into the color target only if there are rgb point cloud
+  // connections; otherwise just clear it. Done here, right before rendering,
+  // so a subscriber connected after PreRender() still gets colors this frame.
+  if (this->dataPtr->colorTargetDef)
+  {
+    const bool rgb = this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u;
+    const uint8_t mask = this->dataPtr->kDepthExecutionMask;
+    Ogre::CompositorPassDefVec &colorPasses =
+        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
+    GZ_ASSERT(colorPasses.size() > 2u,
+        "Ogre2DepthCamera color target should contain more than 2 passes");
+    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
+        "Ogre2DepthCamera color target should start with a clear pass");
+    colorPasses[0]->mExecutionMask = rgb ? ~mask : mask;
+    for (size_t i = 1; i < colorPasses.size(); ++i)
+      colorPasses[i]->mExecutionMask = rgb ? mask : ~mask;
+  }
+
   // update the compositors
   this->dataPtr->ogreCompositorWorkspace->_validateFinalTarget();
   this->dataPtr->ogreCompositorWorkspace->_beginUpdate(false);
@@ -1117,28 +1135,6 @@ void Ogre2DepthCamera::PreRender()
     {
       this->ogreCamera->setCustomProjectionMatrix(true,
           Ogre2Conversions::Convert(ogreMatrix));
-    }
-  }
-
-  // Disable color target (set to clear pass) if there are no rgb point cloud
-  // connections
-  if (this->dataPtr->colorTargetDef)
-  {
-    Ogre::CompositorPassDefVec &colorPasses =
-        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
-    GZ_ASSERT(colorPasses.size() > 2u,
-        "Ogre2DepthCamera color target should contain more than 2 passes");
-    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
-        "Ogre2DepthCamera color target should start with a clear pass");
-    colorPasses[0]->mExecutionMask =
-      (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-      ~this->dataPtr->kDepthExecutionMask :this->dataPtr->kDepthExecutionMask;
-    for (size_t i = 1; i < colorPasses.size(); ++i)
-    {
-      colorPasses[i]->mExecutionMask =
-          (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-          this->dataPtr->kDepthExecutionMask :
-          ~this->dataPtr->kDepthExecutionMask;
     }
   }
 

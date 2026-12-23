@@ -191,18 +191,41 @@ static constexpr uint32_t kWideAngleCameraCubemapPassId = 1276660u;
 static constexpr uint32_t kWideAngleCameraQuadPassId = 1276661u;
 
 //////////////////////////////////////////////////
-/// \brief Create the compositor nodes of the enabled passes
+/// \brief Whether a pass goes in the chain: it is enabled, and does not
+/// read the depth of the scene, which a wide angle camera does not provide.
+/// Warns once about such a pass.
+/// \param[in] _pass Render pass to check, may be null
+/// \return True if the pass is created and connected
+static bool InChain(const Ogre2RenderPass *_pass)
+{
+  if (!_pass || !_pass->IsEnabled())
+    return false;
+  if (_pass->RequiresDepth())
+  {
+    static bool warned = false;
+    if (!warned)
+    {
+      gzwarn << "A render pass reads the depth of the scene, which a wide "
+             << "angle camera does not provide: the pass is skipped."
+             << std::endl;
+      warned = true;
+    }
+    return false;
+  }
+  return true;
+}
+
+//////////////////////////////////////////////////
+/// \brief Create the compositor nodes of the passes in the chain
 /// \param[in] _renderPasses Render passes to create the nodes of
 static void CreateEnabledRenderPasses(
   const std::vector<RenderPassPtr> &_renderPasses)
 {
   for (const auto &pass : _renderPasses)
   {
-    if (!pass->IsEnabled())
-      continue;
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
-    if (ogre2RenderPass)
+    if (InChain(ogre2RenderPass))
       ogre2RenderPass->CreateRenderPass();
   }
 }
@@ -224,11 +247,9 @@ static bool HasUnconnectedEnabledPass(
   CreateEnabledRenderPasses(_renderPasses);
   for (const auto &pass : _renderPasses)
   {
-    if (!pass->IsEnabled())
-      continue;
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
-    if (!ogre2RenderPass)
+    if (!InChain(ogre2RenderPass))
       continue;
     const std::string nodeName =
       ogre2RenderPass->OgreCompositorNodeDefinitionName();
@@ -574,7 +595,7 @@ void Ogre2WideAngleCamera::CreateStitchWorkspaceDefinition()
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
 
-    if (ogre2RenderPass->IsEnabled())
+    if (InChain(ogre2RenderPass))
     {
       ogre2RenderPass->CreateRenderPass();
       if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
@@ -676,7 +697,7 @@ uint32_t Ogre2WideAngleCamera::TempStitchTextureChannel() const
     // enabled passes before asking for the channel.
     Ogre2RenderPass *ogre2RenderPass =
       dynamic_cast<Ogre2RenderPass *>(pass.get());
-    if (pass->IsEnabled() &&
+    if (InChain(ogre2RenderPass) &&
         !ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
     {
       ++enabledPasses;
@@ -784,7 +805,7 @@ void Ogre2WideAngleCamera::CreateWorkspaceDefinition(bool _withMsaa)
       Ogre2RenderPass *ogre2RenderPass =
         dynamic_cast<Ogre2RenderPass *>(pass.get());
 
-      if (ogre2RenderPass->IsEnabled())
+      if (InChain(ogre2RenderPass))
       {
         ogre2RenderPass->CreateRenderPass();
         if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
@@ -1010,7 +1031,7 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
       Ogre2RenderPass *ogre2RenderPass =
         dynamic_cast<Ogre2RenderPass *>(pass.get());
 
-      if (ogre2RenderPass->IsEnabled())
+      if (InChain(ogre2RenderPass))
       {
         ogre2RenderPass->CreateRenderPass();
         if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())
@@ -1053,7 +1074,7 @@ void Ogre2WideAngleCamera::UpdateRenderPasses()
       Ogre2RenderPass *ogre2RenderPass =
         dynamic_cast<Ogre2RenderPass *>(pass.get());
 
-      if (ogre2RenderPass->IsEnabled())
+      if (InChain(ogre2RenderPass))
       {
         ogre2RenderPass->CreateRenderPass();
         if (ogre2RenderPass->OgreCompositorNodeDefinitionName().empty())

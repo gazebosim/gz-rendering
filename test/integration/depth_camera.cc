@@ -1312,3 +1312,77 @@ TEST_F(DepthCameraTest,
   scene->DestroySensor(depthCamera);
   engine->DestroyScene(scene);
 }
+
+/////////////////////////////////////////////////
+// A sensor may ask for the RGB point cloud only when it gets its first
+// subscriber, between the camera's PreRender and Render. That first frame
+// must already carry the scene colors, not the cleared (black) color target.
+TEST_F(DepthCameraTest,
+    GZ_UTILS_TEST_DISABLED_ON_WIN32(RgbPointCloudConnectedBeforeRender))
+{
+  CHECK_SUPPORTED_ENGINE("ogre2");
+
+  const unsigned int width = 256;
+  const unsigned int height = 256;
+
+  gz::rendering::ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetBackgroundColor(1.0, 0.0, 0.0);
+  scene->SetAmbientLight(1.0, 1.0, 1.0);
+  gz::rendering::VisualPtr root = scene->RootVisual();
+
+  gz::rendering::MaterialPtr blue = scene->CreateMaterial();
+  blue->SetAmbient(0.0, 0.0, 1.0);
+  blue->SetDiffuse(0.0, 0.0, 1.0);
+  blue->SetSpecular(0.0, 0.0, 1.0);
+
+  gz::rendering::VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  box->SetLocalPosition(1.8, 0.0, 0.0);
+  box->SetMaterial(blue);
+  root->AddChild(box);
+
+  auto depthCamera = scene->CreateDepthCamera("DepthCamera");
+  ASSERT_NE(depthCamera, nullptr);
+  depthCamera->SetImageWidth(width);
+  depthCamera->SetImageHeight(height);
+  depthCamera->SetFarClipPlane(10.0);
+  depthCamera->SetNearClipPlane(0.15);
+  depthCamera->SetAspectRatio(1.0);
+  depthCamera->SetHFOV(1.05);
+  depthCamera->CreateDepthTexture();
+  root->AddChild(depthCamera);
+
+  // Frames rendered while nobody wants the RGB point cloud.
+  depthCamera->Update();
+  depthCamera->Update();
+
+  // The sensor's order: the scene's PreRender (which calls the camera's),
+  // then connect, then Render.
+  std::vector<float> pointCloud(width * height * 4u);
+  g_pointCloudCounter = 0u;
+  scene->PreRender();
+  gz::common::ConnectionPtr connection =
+    depthCamera->ConnectNewRgbPointCloud(
+        std::bind(&::OnNewRgbPointCloud, pointCloud.data(),
+          std::placeholders::_1, std::placeholders::_2, std::placeholders::_3,
+          std::placeholders::_4, std::placeholders::_5));
+  depthCamera->Render();
+  depthCamera->PostRender();
+  if (!scene->LegacyAutoGpuFlush())
+    scene->PostRender();
+  ASSERT_EQ(1u, g_pointCloudCounter);
+
+  // The middle of the image is the box: blue.
+  const unsigned int mid = (height / 2u * width + width / 2u) * 4u;
+  float color = pointCloud[mid + 3];
+  uint32_t rgba;
+  memcpy(&rgba, &color, sizeof(rgba));
+  EXPECT_EQ(0u, rgba >> 24 & 0xFF);
+  EXPECT_EQ(0u, rgba >> 16 & 0xFF);
+  EXPECT_GT(rgba >> 8 & 0xFF, 0u);
+
+  connection.reset();
+  scene->DestroySensor(depthCamera);
+  engine->DestroyScene(scene);
+}

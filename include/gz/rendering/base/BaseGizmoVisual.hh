@@ -244,7 +244,8 @@ namespace gz
       }
 
       // helper to set gizmo axis materials based on manipulation type
-      auto setAxisMaterial = [&] (TransformAxis axis, AxisMaterial axisMaterial) -> void
+      auto setAxisMaterial =
+          [&] (TransformAxis axis, AxisMaterial axisMaterial) -> void
       {
         this->visuals[axis]->SetMaterial(this->materials[axisMaterial], false);
         this->handles[axis]->SetMaterial(this->materials[AM_HANDLE], false);
@@ -258,27 +259,33 @@ namespace gz
         this->visuals[TransformAxis::TA_TRANSLATION_Z << 1]->SetVisible(true);
         if (this->axis.X() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_X, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_X,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.X() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_X, AxisMaterial::AM_X_HOVER);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_X,
+              AxisMaterial::AM_X_HOVER);
         }
         if (this->axis.Y() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Y() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y, AxisMaterial::AM_Y_HOVER);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y,
+              AxisMaterial::AM_Y_HOVER);
         }
         if (this->axis.Z() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Z() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z, AxisMaterial::AM_Z_HOVER);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z,
+              AxisMaterial::AM_Z_HOVER);
         }
       }
       else if (this->mode & TransformMode::TM_ROTATION)
@@ -289,27 +296,33 @@ namespace gz
         this->visuals[TransformAxis::TA_ROTATION_Z << 1]->SetVisible(true);
         if (this->axis.X() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_X, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_ROTATION_X,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.X() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_X, AxisMaterial::AM_X_HOVER);
+          setAxisMaterial(TransformAxis::TA_ROTATION_X,
+              AxisMaterial::AM_X_HOVER);
         }
         if (this->axis.Y() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_Y, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Y,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Y() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_Y, AxisMaterial::AM_Y_HOVER);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Y,
+              AxisMaterial::AM_Y_HOVER);
         }
         if (this->axis.Z() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_Z, AxisMaterial::AM_ACTIVE);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Z,
+              AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Z() > 0)
         {
-          setAxisMaterial(TransformAxis::TA_ROTATION_Z, AxisMaterial::AM_Z_HOVER);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Z,
+              AxisMaterial::AM_Z_HOVER);
         }
       }
       else if (this->mode & TransformMode::TM_SCALE)

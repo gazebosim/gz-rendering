@@ -1,6 +1,11 @@
 set(TEST_TYPE "PERFORMANCE")
 
 set(tests
+<<<<<<< HEAD
+=======
+  boundingbox_camera
+  lidar_visual
+>>>>>>> 69a8470 (Ogre2: speed up lidar visual updates (#1444))
   scene_factory
   segmentation_camera
   thermal_camera

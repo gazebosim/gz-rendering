@@ -1146,68 +1146,6 @@ void Ogre2DepthCamera::PreRender()
   if (!this->dataPtr->ogreCompositorWorkspace)
     this->CreateWorkspaceInstance();
 
-<<<<<<< HEAD
-  // Disable color target (set to clear pass) if there are no rgb point cloud
-  // connections
-  if (this->dataPtr->colorTargetDef)
-  {
-    Ogre::CompositorPassDefVec &colorPasses =
-        this->dataPtr->colorTargetDef->getCompositorPassesNonConst();
-    GZ_ASSERT(colorPasses.size() > 2u,
-        "Ogre2DepthCamera color target should contain more than 2 passes");
-    GZ_ASSERT(colorPasses[0]->getType() == Ogre::PASS_CLEAR,
-        "Ogre2DepthCamera color target should start with a clear pass");
-    colorPasses[0]->mExecutionMask =
-      (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-      ~this->dataPtr->kDepthExecutionMask :this->dataPtr->kDepthExecutionMask;
-    for (size_t i = 1; i < colorPasses.size(); ++i)
-    {
-      colorPasses[i]->mExecutionMask =
-          (this->dataPtr->newRgbPointCloud.ConnectionCount() > 0u) ?
-          this->dataPtr->kDepthExecutionMask :
-          ~this->dataPtr->kDepthExecutionMask;
-    }
-=======
-  if (this->dataPtr->depthMaterial && this->dataPtr->depthFinalMaterial)
-  {
-    double nearPlane = this->NearClipPlane();
-    double maxFarClip = std::max(this->FarClipPlane(),
-        this->DepthFarClipPlane());
-    double farPlane = maxFarClip * kDepthFarClipScale;
-    this->ogreCamera->setNearClipDistance(nearPlane);
-    this->ogreCamera->setFarClipDistance(farPlane);
-    if (this->ogreCamera->isCustomProjectionMatrixEnabled())
-    {
-      math::Matrix4d ogreMatrix = this->projectionMatrix;
-      SetProjectionDepthRows(ogreMatrix, nearPlane, farPlane);
-      this->ogreCamera->setCustomProjectionMatrix(
-          true, Ogre2Conversions::Convert(ogreMatrix));
-    }
-
-    Ogre::Vector2 projectionAB = this->ogreCamera->getProjectionParamsAB();
-    double projectionA = projectionAB.x;
-    double projectionB = projectionAB.y / farPlane;
-
-    Ogre::Pass *pass =
-        this->dataPtr->depthMaterial->getTechnique(0)->getPass(0);
-    Ogre::GpuProgramParametersSharedPtr psParams =
-        pass->getFragmentProgramParameters();
-    psParams->setNamedConstant("projectionParams",
-        Ogre::Vector2(projectionA, projectionB));
-    psParams->setNamedConstant("near", static_cast<float>(nearPlane));
-    psParams->setNamedConstant("far", static_cast<float>(maxFarClip));
-
-    Ogre::Pass *passFinal =
-        this->dataPtr->depthFinalMaterial->getTechnique(0)->getPass(0);
-    Ogre::GpuProgramParametersSharedPtr psParamsFinal =
-        passFinal->getFragmentProgramParameters();
-    psParamsFinal->setNamedConstant("near",
-        static_cast<float>(this->DepthNearClipPlane()));
-    psParamsFinal->setNamedConstant("far",
-        static_cast<float>(this->DepthFarClipPlane()));
->>>>>>> 55b0fd7 (Ogre2DepthCamera: fill the color of the first RGB point cloud frame (#1492))
-  }
-
   // Disable particle target (set to clear pass) if there are no particles
   if (this->dataPtr->particleTargetDef)
   {

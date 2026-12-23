@@ -135,18 +135,18 @@ namespace gz
                    AM_Y,
                    /// \brief Z axis
                    AM_Z,
-                   /// \brief Hovered X axis
-                   AM_X_HOVER,
-                   /// \brief Hovered Y axis
-                   AM_Y_HOVER,
-                   /// \brief Hovered Z axis
-                   AM_Z_HOVER,
                    /// \brief Active axis
                    AM_ACTIVE,
                    /// \brief Origin
                    AM_O,
                    /// \brief handle
-                   AM_HANDLE
+                   AM_HANDLE,
+                   /// \brief Hovered X axis
+                   AM_X_HOVER,
+                   /// \brief Hovered Y axis
+                   AM_Y_HOVER,
+                   /// \brief Hovered Z axis
+                   AM_Z_HOVER
                  };
 
       /// \brief Only the scene can create a GizmoVisual

@@ -243,6 +243,13 @@ namespace gz
         return;
       }
 
+      // helper to set gizmo axis materials based on manipulation type
+      auto setAxisMaterial = [&] (TransformAxis axis, AxisMaterial axisMaterial) -> void
+      {
+        this->visuals[axis]->SetMaterial(this->materials[axisMaterial], false);
+        this->handles[axis]->SetMaterial(this->materials[AM_HANDLE], false);
+      };
+
       if (this->mode & TransformMode::TM_TRANSLATION)
       {
         this->visuals[TransformAxis::TA_TRANSLATION_X]->SetVisible(true);
@@ -251,45 +258,27 @@ namespace gz
         this->visuals[TransformAxis::TA_TRANSLATION_Z << 1]->SetVisible(true);
         if (this->axis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_X]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_TRANSLATION_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_X, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_X]->SetMaterial(
-              this->materials[AM_X_HOVER], false);
-          this->handles[TransformAxis::TA_TRANSLATION_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_X, AxisMaterial::AM_X_HOVER);
         }
         if (this->axis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_Y]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_TRANSLATION_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_Y]->SetMaterial(
-              this->materials[AM_Y_HOVER], false);
-          this->handles[TransformAxis::TA_TRANSLATION_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Y, AxisMaterial::AM_Y_HOVER);
         }
         if (this->axis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_Z]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_TRANSLATION_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_TRANSLATION_Z]->SetMaterial(
-              this->materials[AM_Z_HOVER], false);
-          this->handles[TransformAxis::TA_TRANSLATION_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_TRANSLATION_Z, AxisMaterial::AM_Z_HOVER);
         }
       }
       else if (this->mode & TransformMode::TM_ROTATION)
@@ -300,45 +289,27 @@ namespace gz
         this->visuals[TransformAxis::TA_ROTATION_Z << 1]->SetVisible(true);
         if (this->axis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_X]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_ROTATION_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_X, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_X]->SetMaterial(
-              this->materials[AM_X_HOVER], false);
-          this->handles[TransformAxis::TA_ROTATION_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_X, AxisMaterial::AM_X_HOVER);
         }
         if (this->axis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_Y]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_ROTATION_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Y, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_Y]->SetMaterial(
-              this->materials[AM_Y_HOVER], false);
-          this->handles[TransformAxis::TA_ROTATION_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Y, AxisMaterial::AM_Y_HOVER);
         }
         if (this->axis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_Z]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_ROTATION_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Z, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_ROTATION_Z]->SetMaterial(
-              this->materials[AM_Z_HOVER], false);
-          this->handles[TransformAxis::TA_ROTATION_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_ROTATION_Z, AxisMaterial::AM_Z_HOVER);
         }
       }
       else if (this->mode & TransformMode::TM_SCALE)
@@ -348,45 +319,27 @@ namespace gz
         this->visuals[TransformAxis::TA_SCALE_Z]->SetVisible(true);
         if (this->axis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_X]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_SCALE_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_X, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.X() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_X]->SetMaterial(
-              this->materials[AM_X_HOVER], false);
-          this->handles[TransformAxis::TA_SCALE_X]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_X, AxisMaterial::AM_X_HOVER);
         }
         if (this->axis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_Y]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_SCALE_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_Y, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Y() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_Y]->SetMaterial(
-              this->materials[AM_Y_HOVER], false);
-          this->handles[TransformAxis::TA_SCALE_Y]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_Y, AxisMaterial::AM_Y_HOVER);
         }
         if (this->axis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_Z]->SetMaterial(
-              this->materials[AM_ACTIVE], false);
-          this->handles[TransformAxis::TA_SCALE_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_Z, AxisMaterial::AM_ACTIVE);
         }
         else if (this->hoveredAxis.Z() > 0)
         {
-          this->visuals[TransformAxis::TA_SCALE_Z]->SetMaterial(
-              this->materials[AM_Z_HOVER], false);
-          this->handles[TransformAxis::TA_SCALE_Z]->SetMaterial(
-              this->materials[AM_HANDLE], false);
+          setAxisMaterial(TransformAxis::TA_SCALE_Z, AxisMaterial::AM_Z_HOVER);
         }
       }
 
@@ -489,8 +442,11 @@ namespace gz
       zMat->SetDepthWriteEnabled(false);
       zMat->SetDepthCheckEnabled(false);
       // Use a minimal non-zero transparency so Ogre2 keeps the hovered axis
-      // in the transparent overlay render queue (group 200) instead of moving
-      // it into the opaque queue (group 10), while appearing fully opaque.
+      // in the transparent overlay render queue (group 200). With transparency
+      // 0.0 (opacity 1.0), Ogre2Material::UpdateTransparency() sets the
+      // transparency mode to None and moves the mesh into the opaque queue
+      // (group 10), where opaque geometry drawn after it can overwrite the
+      // depth-unchecked axis. See also Ogre2SubMesh::SetMaterialImpl().
       xHoverMat->SetTransparency(0.001);
       xHoverMat->SetDepthWriteEnabled(false);
       xHoverMat->SetDepthCheckEnabled(false);

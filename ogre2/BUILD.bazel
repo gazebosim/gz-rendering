@@ -110,11 +110,15 @@ gz_rendering_engine_libraries(
     }),
 )
 
-# Ogre2RenderPassDepth_TEST renders through the ogre2 engine, which needs a
-# GPU and the engine's media: it runs with CMake only.
+# Ogre2HlmsCustomization_TEST and Ogre2RenderPassDepth_TEST render through
+# the ogre2 engine, which needs a GPU and the engine's media: they run with
+# CMake only.
 test_sources = glob(
     ["src/*_TEST.cc"],
-    exclude = ["src/Ogre2RenderPassDepth_TEST.cc"],
+    exclude = [
+        "src/Ogre2HlmsCustomization_TEST.cc",
+        "src/Ogre2RenderPassDepth_TEST.cc",
+    ],
 )
 
 [

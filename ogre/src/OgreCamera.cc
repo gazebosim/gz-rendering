@@ -16,6 +16,7 @@
  */
 
 #include <gz/common/Profiler.hh>
+#include <gz/utils/SuppressWarning.hh>
 #include "gz/rendering/InstallationDirectories.hh"
 #include "gz/rendering/ogre/OgreCamera.hh"
 #include "gz/rendering/ogre/OgreConversions.hh"
@@ -182,9 +183,12 @@ void OgreCamera::CreateCamera()
   this->ogreNode->attachObject(this->ogreCamera);
 
   // rotate to Gazebo coordinate system
+  // OGRE 1.12 deprecates moving a Camera directly; still works in OGRE 14
+  GZ_UTILS_WARN_IGNORE__DEPRECATED_DECLARATION
   this->ogreCamera->yaw(Ogre::Degree(-90.0));
   this->ogreCamera->roll(Ogre::Degree(-90.0));
   this->ogreCamera->setFixedYawAxis(false);
+  GZ_UTILS_WARN_RESUME__DEPRECATED_DECLARATION
 
   // TODO(anyone): provide api access
   this->ogreCamera->setRenderingDistance(0);
@@ -266,8 +270,8 @@ VisualPtr OgreCamera::VisualAt(const math::Vector2i
 
   if (entity)
   {
-    if (!entity->getUserObjectBindings().getUserAny().isEmpty() &&
-        entity->getUserObjectBindings().getUserAny().getType() ==
+    if (entity->getUserObjectBindings().getUserAny().has_value() &&
+        entity->getUserObjectBindings().getUserAny().type() ==
         typeid(unsigned int))
     {
       try

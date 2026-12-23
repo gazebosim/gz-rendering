@@ -61,7 +61,7 @@ void OgreMarker::PreRender()
       this->dataPtr->dynamicRenderable->PointCount() > 0u)
   {
     std::string pointsMatName = "PointCloudPoint";
-    if (this->dataPtr->dynamicRenderable->getMaterial().isNull() ||
+    if (!this->dataPtr->dynamicRenderable->getMaterial() ||
         this->dataPtr->dynamicRenderable->getMaterial()->getName()
         != pointsMatName)
     {

@@ -751,7 +751,7 @@ void OgreMovableText::UpdateColors()
   // Convert to system-specific
   Ogre::ColourValue cv(this->color.R(), this->color.G(),
                        this->color.B(), this->color.A());
-  Ogre::Root::getSingleton().convertColourValue(cv, &clr);
+  clr = cv.getAsBYTE();
 
   vbuf = this->renderOp.vertexData->vertexBufferBinding->getBuffer(
          COLOUR_BINDING);

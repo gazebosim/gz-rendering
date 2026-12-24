@@ -644,6 +644,7 @@ bool Ogre2RenderTarget::IsRenderWindow() const
 //////////////////////////////////////////////////
 void Ogre2RenderTarget::DestroyTargetImpl()
 {
+  this->dataPtr->readback.Destroy();
   if (nullptr == this->dataPtr->ogreTexture[0])
     return;
 

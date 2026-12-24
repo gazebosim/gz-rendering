@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "CommonRenderingTest.hh"
@@ -882,4 +883,114 @@ TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyIntoExternalBuffer))
 
   // Clean up
   engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+// The readback keeps its staging buffer across frames: captures at odd
+// sizes, with the camera resized between frames, must still give the right
+// pixels. PF_R8G8B8 is converted from the camera's RGBA texture; PF_R8G8B8A8
+// and PF_L8 (rendered in grey) are the texture's own format and copied as is.
+TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyOddSizes))
+{
+  for (PixelFormat format : {PF_R8G8B8, PF_R8G8B8A8, PF_L8})
+  {
+    SCOPED_TRACE(PixelUtil::Name(format));
+    // Ogre 1 has no PF_R8G8B8A8 entry in its format table
+    if (format == PF_R8G8B8A8 && this->engine->Name() == "ogre")
+      continue;
+    ScenePtr scene = engine->CreateScene("scene");
+    ASSERT_NE(nullptr, scene);
+    scene->SetBackgroundColor(0, 0, 0);
+    scene->SetAmbientLight(1, 1, 1);
+
+    VisualPtr root = scene->RootVisual();
+    ASSERT_NE(nullptr, root);
+
+    CameraPtr camera = scene->CreateCamera();
+    ASSERT_NE(nullptr, camera);
+    camera->SetWorldPosition(-3, 0, 0);
+    camera->SetImageFormat(format);
+    root->AddChild(camera);
+
+    // A box in the middle of the frame, on black: green, so a wrong
+    // channel order shows, or white in grey, which keeps only the red
+    const unsigned int channels = PixelUtil::ChannelCount(format);
+    const double rb = channels == 1u ? 1.0 : 0.0;
+    VisualPtr box = scene->CreateVisual();
+    ASSERT_NE(nullptr, box);
+    box->AddGeometry(scene->CreateBox());
+    box->SetWorldPosition(0.0, 0.0, 0.0);
+    MaterialPtr material = scene->CreateMaterial();
+    material->SetAmbient(rb, 1.0, rb);
+    material->SetDiffuse(rb, 1.0, rb);
+    material->SetSpecular(rb, 1.0, rb);
+    material->SetEmissive(rb, 1.0, rb);
+    box->SetMaterial(material);
+    root->AddChild(box);
+
+    // The green channel, or the grey one
+    const unsigned int g = channels == 1u ? 0u : 1u;
+    auto isBox = [&](const unsigned char *_px)
+    {
+      if (channels == 1u)
+        return _px[0] > 128u;
+      return _px[1] > 128u && _px[0] < 64u && _px[2] < 64u;
+    };
+
+    // Sizes in the order captured: the same camera is resized between frames
+    const std::vector<std::pair<unsigned int, unsigned int>> sizes{
+        {64, 48}, {61, 47}, {33, 25}, {64, 48}, {127, 95}};
+    for (const auto &[width, height] : sizes)
+    {
+      camera->SetImageWidth(width);
+      camera->SetImageHeight(height);
+      camera->SetAspectRatio(static_cast<double>(width) / height);
+      Image image = camera->CreateImage();
+      camera->Capture(image);
+      ASSERT_EQ(width, image.Width());
+      ASSERT_EQ(height, image.Height());
+      ASSERT_EQ(format, image.Format());
+      const unsigned char *data = image.Data<unsigned char>();
+
+      // Each row that crosses the box has one bright run, centred: a frame
+      // read with the wrong size or row length would shift it, more on every
+      // row.
+      unsigned int boxRows = 0u;
+      for (unsigned int y = 0u; y < height; ++y)
+      {
+        int first = -1;
+        int last = -1;
+        for (unsigned int x = 0u; x < width; ++x)
+        {
+          const unsigned char *px = data + (y * width + x) * channels;
+          if (isBox(px))
+          {
+            if (first < 0)
+              first = static_cast<int>(x);
+            last = static_cast<int>(x);
+          }
+          else
+          {
+            EXPECT_LT(px[g], 64u) << width << "x" << height
+                << " pixel " << x << ", " << y;
+          }
+        }
+        if (first < 0)
+          continue;
+        ++boxRows;
+        EXPECT_NEAR((first + last) / 2.0, (width - 1) / 2.0, 1.0)
+            << width << "x" << height << " row " << y;
+      }
+      // The box fills about half of the frame's height
+      EXPECT_GT(boxRows, height / 4u) << width << "x" << height;
+      EXPECT_LT(boxRows, height * 3u / 4u) << width << "x" << height;
+      const unsigned char *centre =
+          data + ((height / 2u) * width + width / 2u) * channels;
+      EXPECT_TRUE(isBox(centre)) << width << "x" << height;
+      EXPECT_LT(data[g], 64u) << width << "x" << height;
+    }
+
+    // Clean up
+    engine->DestroyScene(scene);
+  }
 }

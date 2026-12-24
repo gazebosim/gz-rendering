@@ -245,10 +245,10 @@ namespace gz
 
       // helper to set gizmo axis materials based on manipulation type
       auto setAxisMaterial =
-          [&] (TransformAxis axis, AxisMaterial axisMaterial) -> void
+          [this] (TransformAxis _axis, AxisMaterial _material)
       {
-        this->visuals[axis]->SetMaterial(this->materials[axisMaterial], false);
-        this->handles[axis]->SetMaterial(this->materials[AM_HANDLE], false);
+        this->visuals[_axis]->SetMaterial(this->materials[_material], false);
+        this->handles[_axis]->SetMaterial(this->materials[AM_HANDLE], false);
       };
 
       if (this->mode & TransformMode::TM_TRANSLATION)

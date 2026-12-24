@@ -231,8 +231,9 @@ Ogre::TextureBox Ogre2GpuReadbackTicket::DownloadAndMap(
   if (!textureMgr)
     return box;
 
-  const unsigned int w = _texture->getWidth();
-  const unsigned int h = _texture->getHeight();
+  // The size the GPU stores, as the boxes callers copy into
+  const unsigned int w = _texture->getInternalWidth();
+  const unsigned int h = _texture->getInternalHeight();
   const Ogre::PixelFormatGpu fmt = _texture->getPixelFormat();
 
   // (Re)create the ticket on first use or when the geometry/format changed.

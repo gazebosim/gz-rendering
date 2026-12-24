@@ -71,76 +71,59 @@ bool Ogre2TextureReadback::ReadBack(Ogre::TextureGpu *_texture,
   dstBox.data = _dst.Data();
 
   const Ogre::PixelFormatGpu texFormat = _texture->getPixelFormat();
-  if (!Ogre2UseLegacyReadback() && this->ReadBackWithTicket(
-      _texture, texFormat, _dstFormat, dstBox))
+
+  // Map the persistent ticket. If that fails, or its size doesn't match the
+  // boxes, read back through Image2, which makes a ticket of its own.
+  Ogre::TextureBox mapped;
+  if (!Ogre2UseLegacyReadback())
   {
-    return true;
+    // A download already issued by Download(), else a new one
+    mapped = this->ticket.MapPending(_texture);
+    if (!mapped.data)
+      mapped = this->ticket.DownloadAndMap(_texture);
+    if (mapped.data && (mapped.width != dstBox.width ||
+        mapped.height != dstBox.height))
+    {
+      this->ticket.Unmap();
+      mapped = Ogre::TextureBox();
+    }
   }
+
+  // Copy the whole texture, in its own format, into _box
+  auto fetch = [&](Ogre::TextureBox &_box)
+  {
+    if (mapped.data)
+    {
+      // Row by row, as the mapped rows may be padded
+      _box.copyFrom(mapped);
+      this->ticket.Unmap();
+    }
+    else
+    {
+      Ogre::Image2::copyContentsToMemory(
+          _texture, _texture->getEmptyBox(0u), _box, texFormat);
+    }
+  };
 
   if (texFormat == _dstFormat)
   {
-    // Same format: Ogre copies the rows with a plain memcpy.
-    Ogre::Image2::copyContentsToMemory(
-        _texture, _texture->getEmptyBox(0u), dstBox, _dstFormat);
+    // Same format: the rows are copied with a plain memcpy.
+    fetch(dstBox);
   }
   else
   {
     // Formats differ: read back unconverted into regular memory, then
-    // convert there. Image2::copyContentsToMemory() would otherwise convert
-    // straight out of the mapped GPU buffer, one byte at a time. Where the
-    // driver maps that buffer uncached (Mesa freedreno on Adreno) that costs
-    // ~40 ms per 848x480 RGB frame. The buffer is kept across calls so it is
-    // not allocated on every frame.
+    // convert there, never straight out of the mapped GPU buffer, one byte
+    // at a time. Where the driver maps that buffer uncached (Mesa freedreno
+    // on Adreno) that costs ~40 ms per 848x480 RGB frame. The buffer is kept
+    // across calls so it is not allocated on every frame.
     Ogre::TextureBox rawBox = textureBoxFor(_texture, texFormat);
     this->conversionBuffer.resize(rawBox.getSizeBytes());
     rawBox.data = this->conversionBuffer.data();
-
-    Ogre::Image2::copyContentsToMemory(
-        _texture, _texture->getEmptyBox(0u), rawBox, texFormat);
+    fetch(rawBox);
     Ogre::PixelFormatGpuUtils::bulkPixelConversion(
         rawBox, texFormat, dstBox, _dstFormat);
   }
-  return true;
-}
-
-//////////////////////////////////////////////////
-bool Ogre2TextureReadback::ReadBackWithTicket(Ogre::TextureGpu *_texture,
-    Ogre::PixelFormatGpu _texFormat, Ogre::PixelFormatGpu _dstFormat,
-    Ogre::TextureBox &_dstBox)
-{
-  // A download already issued by Download(), else a new one
-  Ogre::TextureBox mapped = this->ticket.MapPending(_texture);
-  if (!mapped.data)
-    mapped = this->ticket.DownloadAndMap(_texture);
-  if (!mapped.data)
-    return false;
-
-  if (mapped.width != _dstBox.width || mapped.height != _dstBox.height)
-  {
-    // The ticket is sized from the texture's width and height, the boxes
-    // from its internal ones. They only differ for textures a camera never
-    // renders to; let Image2 handle those.
-    this->ticket.Unmap();
-    return false;
-  }
-
-  if (_texFormat == _dstFormat)
-  {
-    // Row by row, as the mapped rows may be padded.
-    _dstBox.copyFrom(mapped);
-    this->ticket.Unmap();
-    return true;
-  }
-
-  // Formats differ: copy out unconverted, unmap, then convert from regular
-  // memory, never straight out of the mapped buffer (see ReadBack()).
-  Ogre::TextureBox rawBox = textureBoxFor(_texture, _texFormat);
-  this->conversionBuffer.resize(rawBox.getSizeBytes());
-  rawBox.data = this->conversionBuffer.data();
-  rawBox.copyFrom(mapped);
-  this->ticket.Unmap();
-  Ogre::PixelFormatGpuUtils::bulkPixelConversion(
-      rawBox, _texFormat, _dstBox, _dstFormat);
   return true;
 }
 

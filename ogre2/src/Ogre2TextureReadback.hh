@@ -62,17 +62,6 @@ namespace gz
       public: bool ReadBack(Ogre::TextureGpu *_texture,
           Ogre::PixelFormatGpu _dstFormat, const PixelBuffer &_dst);
 
-      /// \brief Read _texture back through the staging ticket.
-      /// \param[in] _texture Texture to read back
-      /// \param[in] _texFormat The texture's pixel format
-      /// \param[in] _dstFormat Pixel format to write to _dstBox
-      /// \param[in,out] _dstBox Destination, the whole texture in _dstFormat
-      /// \return False, with _dstBox untouched, if the ticket couldn't be
-      /// used; Image2 then reads the texture back instead
-      private: bool ReadBackWithTicket(Ogre::TextureGpu *_texture,
-          Ogre::PixelFormatGpu _texFormat, Ogre::PixelFormatGpu _dstFormat,
-          Ogre::TextureBox &_dstBox);
-
       /// \brief Start reading _texture back now, without waiting: the next
       /// ReadBack() of _texture waits for this download instead of issuing
       /// its own. Does nothing with GZ_RENDERING_OGRE2_LEGACY_READBACK.

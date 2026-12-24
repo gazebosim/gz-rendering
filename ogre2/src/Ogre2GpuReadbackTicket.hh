@@ -48,15 +48,25 @@ namespace gz
     /// Render-thread use only; NOT thread-safe.
     class Ogre2GpuReadbackTicket
     {
+      /// \brief Constructor
+      public: Ogre2GpuReadbackTicket() = default;
+
       /// \brief Destructor; destroys the persistent ticket if still alive.
       public: ~Ogre2GpuReadbackTicket();
+
+      /// \brief Not copyable: it owns the ticket.
+      public: Ogre2GpuReadbackTicket(const Ogre2GpuReadbackTicket &) = delete;
+
+      /// \brief Not copyable: it owns the ticket.
+      public: Ogre2GpuReadbackTicket &operator=(
+          const Ogre2GpuReadbackTicket &) = delete;
 
       /// \brief Issue a blocking GPU->CPU download of \p _texture (mip 0,
       /// slice 0) into the persistent ticket and map it for reading. The
       /// ticket is lazily created and recreated whenever the texture's
-      /// width/height/pixel-format changes. The caller MUST read the data out
-      /// honoring TextureBox::bytesPerRow and then call Unmap() before the next
-      /// frame's DownloadAndMap().
+      /// internal width/height or pixel format changes. The caller MUST read
+      /// the data out honoring TextureBox::bytesPerRow and then call Unmap()
+      /// before the next frame's DownloadAndMap().
       /// With OpenGL, the wait for the download either spins inside map() or
       /// polls its fence with short sleeps; Ogre2ReadbackWaitPolicy chooses,
       /// per calling thread, from that thread's idle time. The data is the

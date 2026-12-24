@@ -15,6 +15,8 @@
  *
  */
 
+#include <cstdlib>
+
 #include <gz/common/Console.hh>
 #include <gz/common/Profiler.hh>
 
@@ -633,6 +635,14 @@ void Ogre2RenderTarget::Render()
   this->ogreCompositorWorkspace->_swapFinalTarget(swappedTargets);
 
   this->scene->FlushGpuCommandsAndStartNewFrame(1u, false);
+
+  // Experimental (GZ_PIPELINED_READBACK): start the readback of this frame
+  // now, so the GPU copies it while the next camera renders; the next Copy()
+  // only waits for it.
+  static const bool kPipelined =
+      std::getenv("GZ_PIPELINED_READBACK") != nullptr;
+  if (kPipelined && !this->IsRenderWindow())
+    this->dataPtr->readback.Download(this->RenderTarget());
 }
 
 //////////////////////////////////////////////////

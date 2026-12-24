@@ -76,6 +76,21 @@ namespace gz
       /// \return Mapped TextureBox; box.data is nullptr on failure.
       public: Ogre::TextureBox DownloadAndMap(Ogre::TextureGpu *_texture);
 
+      /// \brief Issue the GPU->CPU download of \p _texture (mip 0, slice 0)
+      /// and return without waiting for it, so the GPU copies while the
+      /// caller does other work. MapPending() then waits for it and maps it.
+      /// A later Download() or DownloadAndMap() replaces it.
+      /// \param[in] _texture Source GPU texture.
+      /// \return False if the download couldn't be issued.
+      public: bool Download(Ogre::TextureGpu *_texture);
+
+      /// \brief Wait for the download Download() issued for \p _texture and
+      /// map it, as DownloadAndMap() does. The caller must call Unmap().
+      /// \param[in] _texture The texture passed to Download().
+      /// \return Mapped TextureBox; box.data is nullptr if no download of
+      /// \p _texture, at its current size and format, is pending.
+      public: Ogre::TextureBox MapPending(Ogre::TextureGpu *_texture);
+
       /// \brief Unmap the ticket previously mapped by DownloadAndMap().
       /// Safe to call when nothing is mapped.
       public: void Unmap();
@@ -100,6 +115,10 @@ namespace gz
 
       /// \brief True while the ticket is currently mapped.
       private: bool mapped{false};
+
+      /// \brief Texture of the download issued by Download() and not mapped
+      /// yet, or nullptr.
+      private: Ogre::TextureGpu *pending{nullptr};
     };
 
     /// \brief Whether to use the legacy Ogre::Image2::convertFromTexture

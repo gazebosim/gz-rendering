@@ -24,6 +24,7 @@
 #endif
 
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <math.h>
@@ -1150,6 +1151,14 @@ void Ogre2DepthCamera::Render()
   this->dataPtr->ogreCompositorWorkspace->_swapFinalTarget(swappedTargets);
 
   this->scene->FlushGpuCommandsAndStartNewFrame(1u, false);
+
+  // Experimental (GZ_PIPELINED_READBACK): start the readback of this frame
+  // now, so the GPU copies it while the next camera renders; PostRender()
+  // only waits for it.
+  static const bool kPipelined =
+      std::getenv("GZ_PIPELINED_READBACK") != nullptr;
+  if (kPipelined && !Ogre2UseLegacyReadback())
+    this->dataPtr->depthReadback.Download(this->dataPtr->ogreDepthTexture[1]);
 }
 
 //////////////////////////////////////////////////
@@ -1344,8 +1353,14 @@ void Ogre2DepthCamera::PostRender()
   {
     // Persistent-ticket path: map the staging buffer once and copy straight
     // into the persistent buffers in a single fused pass.
-    Ogre::TextureBox box = this->dataPtr->depthReadback.DownloadAndMap(
+    // A download Render() started (GZ_PIPELINED_READBACK), else a new one
+    Ogre::TextureBox box = this->dataPtr->depthReadback.MapPending(
         this->dataPtr->ogreDepthTexture[1]);
+    if (!box.data)
+    {
+      box = this->dataPtr->depthReadback.DownloadAndMap(
+          this->dataPtr->ogreDepthTexture[1]);
+    }
     if (!box.data)
     {
       gzerr << "Ogre2DepthCamera: GPU readback failed; dropping frame"

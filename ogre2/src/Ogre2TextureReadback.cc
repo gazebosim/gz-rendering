@@ -71,6 +71,12 @@ bool Ogre2TextureReadback::ReadBack(Ogre::TextureGpu *_texture,
   dstBox.data = _dst.Data();
 
   const Ogre::PixelFormatGpu texFormat = _texture->getPixelFormat();
+  if (!Ogre2UseLegacyReadback() && this->ReadBackWithTicket(
+      _texture, texFormat, _dstFormat, dstBox))
+  {
+    return true;
+  }
+
   if (texFormat == _dstFormat)
   {
     // Same format: Ogre copies the rows with a plain memcpy.
@@ -95,4 +101,48 @@ bool Ogre2TextureReadback::ReadBack(Ogre::TextureGpu *_texture,
         rawBox, texFormat, dstBox, _dstFormat);
   }
   return true;
+}
+
+//////////////////////////////////////////////////
+bool Ogre2TextureReadback::ReadBackWithTicket(Ogre::TextureGpu *_texture,
+    Ogre::PixelFormatGpu _texFormat, Ogre::PixelFormatGpu _dstFormat,
+    Ogre::TextureBox &_dstBox)
+{
+  Ogre::TextureBox mapped = this->ticket.DownloadAndMap(_texture);
+  if (!mapped.data)
+    return false;
+
+  if (mapped.width != _dstBox.width || mapped.height != _dstBox.height)
+  {
+    // The ticket is sized from the texture's width and height, the boxes
+    // from its internal ones. They only differ for textures a camera never
+    // renders to; let Image2 handle those.
+    this->ticket.Unmap();
+    return false;
+  }
+
+  if (_texFormat == _dstFormat)
+  {
+    // Row by row, as the mapped rows may be padded.
+    _dstBox.copyFrom(mapped);
+    this->ticket.Unmap();
+    return true;
+  }
+
+  // Formats differ: copy out unconverted, unmap, then convert from regular
+  // memory, never straight out of the mapped buffer (see ReadBack()).
+  Ogre::TextureBox rawBox = textureBoxFor(_texture, _texFormat);
+  this->conversionBuffer.resize(rawBox.getSizeBytes());
+  rawBox.data = this->conversionBuffer.data();
+  rawBox.copyFrom(mapped);
+  this->ticket.Unmap();
+  Ogre::PixelFormatGpuUtils::bulkPixelConversion(
+      rawBox, _texFormat, _dstBox, _dstFormat);
+  return true;
+}
+
+//////////////////////////////////////////////////
+void Ogre2TextureReadback::Destroy()
+{
+  this->ticket.Destroy();
 }

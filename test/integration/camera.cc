@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "CommonRenderingTest.hh"
@@ -879,6 +880,94 @@ TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyIntoExternalBuffer))
       bayerBuffer.data(), bayerBuffer.size())));
   EXPECT_EQ(0, std::memcmp(bayerExpected.Data(), bayerBuffer.data(),
       width * height));
+
+  // Clean up
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+// The readback keeps its staging buffer across frames: captures at odd
+// sizes, with the camera resized between frames, must still give the right
+// pixels.
+TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyOddSizes))
+{
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetBackgroundColor(0, 0, 0);
+  scene->SetAmbientLight(1, 1, 1);
+
+  VisualPtr root = scene->RootVisual();
+  ASSERT_NE(nullptr, root);
+
+  CameraPtr camera = scene->CreateCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetWorldPosition(-3, 0, 0);
+  camera->SetImageFormat(PF_R8G8B8);
+  root->AddChild(camera);
+
+  // A green box in the middle of the frame, on black
+  VisualPtr box = scene->CreateVisual();
+  ASSERT_NE(nullptr, box);
+  box->AddGeometry(scene->CreateBox());
+  box->SetWorldPosition(0.0, 0.0, 0.0);
+  MaterialPtr green = scene->CreateMaterial();
+  green->SetAmbient(0.0, 1.0, 0.0);
+  green->SetDiffuse(0.0, 1.0, 0.0);
+  green->SetSpecular(0.0, 1.0, 0.0);
+  green->SetEmissive(0.0, 1.0, 0.0);
+  box->SetMaterial(green);
+  root->AddChild(box);
+
+  // Sizes in the order captured: the same camera is resized between frames
+  const std::vector<std::pair<unsigned int, unsigned int>> sizes{
+      {64, 48}, {61, 47}, {33, 25}, {64, 48}, {127, 95}};
+  for (const auto &[width, height] : sizes)
+  {
+    camera->SetImageWidth(width);
+    camera->SetImageHeight(height);
+    camera->SetAspectRatio(static_cast<double>(width) / height);
+    Image image = camera->CreateImage();
+    camera->Capture(image);
+    ASSERT_EQ(width, image.Width());
+    ASSERT_EQ(height, image.Height());
+    const unsigned char *data = image.Data<unsigned char>();
+
+    // Each row that crosses the box has one green run, centred: a frame read
+    // with the wrong size or row length would shift it, more on every row.
+    unsigned int greenRows = 0u;
+    for (unsigned int y = 0u; y < height; ++y)
+    {
+      int first = -1;
+      int last = -1;
+      for (unsigned int x = 0u; x < width; ++x)
+      {
+        const unsigned char *px = data + (y * width + x) * 3u;
+        if (px[1] > 128u && px[0] < 64u && px[2] < 64u)
+        {
+          if (first < 0)
+            first = static_cast<int>(x);
+          last = static_cast<int>(x);
+        }
+        else
+        {
+          EXPECT_LT(px[1], 64u) << width << "x" << height
+              << " pixel " << x << ", " << y;
+        }
+      }
+      if (first < 0)
+        continue;
+      ++greenRows;
+      EXPECT_NEAR((first + last) / 2.0, (width - 1) / 2.0, 1.0)
+          << width << "x" << height << " row " << y;
+    }
+    // The box fills about half of the frame's height
+    EXPECT_GT(greenRows, height / 4u) << width << "x" << height;
+    EXPECT_LT(greenRows, height * 3u / 4u) << width << "x" << height;
+    const unsigned char *centre =
+        data + ((height / 2u) * width + width / 2u) * 3u;
+    EXPECT_GT(centre[1], 128u) << width << "x" << height;
+    EXPECT_LT(data[1], 64u) << width << "x" << height;
+  }
 
   // Clean up
   engine->DestroyScene(scene);

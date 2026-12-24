@@ -196,6 +196,7 @@ Ogre2GpuReadbackTicket::~Ogre2GpuReadbackTicket()
 //////////////////////////////////////////////////
 void Ogre2GpuReadbackTicket::Destroy()
 {
+  this->pending = nullptr;
   if (!this->ticket)
     return;
 
@@ -268,6 +269,68 @@ Ogre::TextureBox Ogre2GpuReadbackTicket::DownloadAndMap(
 
   // accurateTracking=true: the download gets its own fence.
   this->ticket->download(_texture, 0u, true);
+  box = WaitAndMap(this->ticket);
+  this->mapped = true;
+  return box;
+}
+
+//////////////////////////////////////////////////
+bool Ogre2GpuReadbackTicket::Download(Ogre::TextureGpu *_texture)
+{
+  this->pending = nullptr;
+  if (!_texture)
+    return false;
+
+  auto textureMgr = ReadbackTextureManager();
+  if (!textureMgr)
+    return false;
+
+  const unsigned int w = _texture->getWidth();
+  const unsigned int h = _texture->getHeight();
+  const Ogre::PixelFormatGpu fmt = _texture->getPixelFormat();
+
+  if (this->ticket && this->mapped)
+  {
+    this->ticket->unmap();
+    this->mapped = false;
+  }
+
+  // (Re)create the ticket on first use or when the geometry/format changed.
+  if (!this->ticket || this->width != w || this->height != h ||
+      this->format != fmt)
+  {
+    if (this->ticket)
+      textureMgr->destroyAsyncTextureTicket(this->ticket);
+    this->ticket = textureMgr->createAsyncTextureTicket(
+        w, h, 1u, Ogre::TextureTypes::Type2D, fmt);
+    this->width = w;
+    this->height = h;
+    this->format = fmt;
+  }
+
+  if (!this->ticket)
+    return false;
+
+  // accurateTracking=true: the download gets its own fence.
+  this->ticket->download(_texture, 0u, true);
+  this->pending = _texture;
+  return true;
+}
+
+//////////////////////////////////////////////////
+Ogre::TextureBox Ogre2GpuReadbackTicket::MapPending(
+    Ogre::TextureGpu *_texture)
+{
+  Ogre::TextureBox box;  // default-constructed: data == nullptr
+  const bool matches = this->ticket && _texture &&
+      this->pending == _texture &&
+      this->width == _texture->getWidth() &&
+      this->height == _texture->getHeight() &&
+      this->format == _texture->getPixelFormat();
+  this->pending = nullptr;
+  if (!matches)
+    return box;
+
   box = WaitAndMap(this->ticket);
   this->mapped = true;
   return box;

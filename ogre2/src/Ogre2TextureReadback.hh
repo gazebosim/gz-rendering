@@ -73,6 +73,12 @@ namespace gz
           Ogre::PixelFormatGpu _texFormat, Ogre::PixelFormatGpu _dstFormat,
           Ogre::TextureBox &_dstBox);
 
+      /// \brief Start reading _texture back now, without waiting: the next
+      /// ReadBack() of _texture waits for this download instead of issuing
+      /// its own. Does nothing with GZ_RENDERING_OGRE2_LEGACY_READBACK.
+      /// \param[in] _texture Texture to read back
+      public: void Download(Ogre::TextureGpu *_texture);
+
       /// \brief Destroy the staging ticket. Call while the render engine is
       /// still alive; the next ReadBack() creates a new one.
       public: void Destroy();

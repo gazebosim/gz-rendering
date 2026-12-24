@@ -108,7 +108,10 @@ bool Ogre2TextureReadback::ReadBackWithTicket(Ogre::TextureGpu *_texture,
     Ogre::PixelFormatGpu _texFormat, Ogre::PixelFormatGpu _dstFormat,
     Ogre::TextureBox &_dstBox)
 {
-  Ogre::TextureBox mapped = this->ticket.DownloadAndMap(_texture);
+  // A download already issued by Download(), else a new one
+  Ogre::TextureBox mapped = this->ticket.MapPending(_texture);
+  if (!mapped.data)
+    mapped = this->ticket.DownloadAndMap(_texture);
   if (!mapped.data)
     return false;
 
@@ -145,4 +148,11 @@ bool Ogre2TextureReadback::ReadBackWithTicket(Ogre::TextureGpu *_texture,
 void Ogre2TextureReadback::Destroy()
 {
   this->ticket.Destroy();
+}
+
+//////////////////////////////////////////////////
+void Ogre2TextureReadback::Download(Ogre::TextureGpu *_texture)
+{
+  if (!Ogre2UseLegacyReadback())
+    this->ticket.Download(_texture);
 }

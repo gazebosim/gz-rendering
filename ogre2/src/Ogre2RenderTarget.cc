@@ -1050,8 +1050,11 @@ void Ogre2RenderTarget::UpdateRenderPassChain(
     // connect the last render pass to the final compositor node
     workspaceDef->connect(outNodeDefName, finalNodeDefName);
 
-    // We must ensure the output is always in ogreTextures[1]
-    const bool bMustSwapRts = (numActiveNodes & 0x01) == 0u;
+    // We must ensure the output is always in ogreTextures[1]. The base node
+    // writes external target 0 and every render pass node writes the texture
+    // the previous node did not, so the final node writes external target 1
+    // after an even number of render passes and target 0 after an odd one.
+    const bool bMustSwapRts = (numActiveNodes & 0x01) != 0u;
 
     const Ogre::CompositorChannelVec &externalTargets =
         _workspace->getExternalRenderTargets();

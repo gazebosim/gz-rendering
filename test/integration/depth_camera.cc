@@ -32,7 +32,9 @@
 #include <gz/common/Event.hh>
 
 #include "gz/rendering/DepthCamera.hh"
+#include "gz/rendering/GaussianNoisePass.hh"
 #include "gz/rendering/ParticleEmitter.hh"
+#include "gz/rendering/RenderPassSystem.hh"
 #include "gz/rendering/Scene.hh"
 
 #include <gz/utils/ExtraTestMacros.hh>
@@ -1195,6 +1197,124 @@ TEST_F(DepthCameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(DepthCameraClip))
   c1.reset();
   c2.reset();
   engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+/// \brief The final pass clamps the depth to the depth clip planes after the
+/// render passes. The image read back must be that pass's output, whatever
+/// the number of render passes: with one or two noise passes, a box beyond
+/// the depth far clip plane is +inf and one closer than the depth near clip
+/// plane is -inf, as without noise (DepthCameraClip).
+TEST_F(DepthCameraTest,
+    GZ_UTILS_TEST_DISABLED_ON_WIN32(DepthCameraClipWithRenderPasses))
+{
+  CHECK_UNSUPPORTED_ENGINE("optix");
+
+  const int imgWidth = 256;
+  const int imgHeight = 256;
+  const double unitBoxSize = 1.0;
+
+  gz::rendering::RenderPassSystemPtr rpSystem = engine->RenderPassSystem();
+  if (!rpSystem)
+  {
+    GTEST_SKIP() << "Render pass system not supported";
+  }
+
+  for (unsigned int numPasses : {1u, 2u})
+  {
+    SCOPED_TRACE(numPasses);
+    gz::rendering::ScenePtr scene = engine->CreateScene(
+        "scene_depth_clip_passes_" + std::to_string(numPasses));
+    ASSERT_NE(nullptr, scene);
+    scene->SetBackgroundColor(1.0, 0.0, 0.0);
+    scene->SetAmbientLight(1.0, 1.0, 1.0);
+    gz::rendering::VisualPtr root = scene->RootVisual();
+
+    gz::rendering::MaterialPtr blue = scene->CreateMaterial();
+    blue->SetAmbient(0.0, 0.0, 1.0);
+    blue->SetDiffuse(0.0, 0.0, 1.0);
+    blue->SetSpecular(0.0, 0.0, 1.0);
+
+    gz::rendering::VisualPtr box = scene->CreateVisual();
+    box->AddGeometry(scene->CreateBox());
+    box->SetLocalScale(unitBoxSize, unitBoxSize, unitBoxSize);
+    box->SetMaterial(blue);
+    root->AddChild(box);
+
+    auto depthCamera = scene->CreateDepthCamera("DepthCameraClipPasses");
+    ASSERT_NE(nullptr, depthCamera);
+    depthCamera->SetImageWidth(imgWidth);
+    depthCamera->SetImageHeight(imgHeight);
+    depthCamera->SetAspectRatio(1.0);
+    depthCamera->SetHFOV(1.05);
+    depthCamera->SetNearClipPlane(0.1);
+    depthCamera->SetFarClipPlane(10.0);
+    depthCamera->SetDepthNearClipPlane(0.5);
+    depthCamera->SetDepthFarClipPlane(5.0);
+    depthCamera->CreateDepthTexture();
+    root->AddChild(depthCamera);
+
+    // Zero mean and a small deviation: they move the depth, never by as much
+    // as the distance to the clip planes.
+    for (unsigned int i = 0; i < numPasses; ++i)
+    {
+      auto noisePass =
+          std::dynamic_pointer_cast<gz::rendering::GaussianNoisePass>(
+          rpSystem->Create<gz::rendering::GaussianNoisePass>());
+      ASSERT_NE(nullptr, noisePass);
+      noisePass->SetMean(0.0);
+      noisePass->SetStdDev(0.01);
+      depthCamera->AddRenderPass(noisePass);
+    }
+
+    const unsigned int pcChannels = 4u;
+    std::vector<float> scan(imgWidth * imgHeight);
+    std::vector<float> points(imgWidth * imgHeight * pcChannels);
+    auto c1 = depthCamera->ConnectNewDepthFrame(
+        std::bind(&::OnNewDepthFrame, scan.data(),
+          std::placeholders::_1, std::placeholders::_2, std::placeholders::_3,
+          std::placeholders::_4, std::placeholders::_5));
+    auto c2 = depthCamera->ConnectNewRgbPointCloud(
+        std::bind(&::OnNewRgbPointCloud, points.data(),
+          std::placeholders::_1, std::placeholders::_2, std::placeholders::_3,
+          std::placeholders::_4, std::placeholders::_5));
+
+    const int midWidth = static_cast<int>(depthCamera->ImageWidth() * 0.5);
+    const int midHeight = static_cast<int>(depthCamera->ImageHeight() * 0.5);
+    const int mid = midHeight * depthCamera->ImageWidth() + midWidth - 1;
+    const int pcMid = mid * pcChannels;
+    const double noiseTol = 4 * 0.01 * numPasses;
+
+    auto render = [&](double _distance)
+    {
+      box->SetLocalPosition(unitBoxSize * 0.5 + _distance, 0.0, 0.0);
+      g_depthCounter = 0u;
+      g_pointCloudCounter = 0u;
+      depthCamera->Update();
+      scene->SetTime(scene->Time() + std::chrono::milliseconds(16));
+      EXPECT_EQ(1u, g_depthCounter);
+      EXPECT_EQ(1u, g_pointCloudCounter);
+    };
+
+    // Inside the depth clip planes: the box, with the noise
+    render(2.0);
+    EXPECT_NEAR(2.0, scan[mid], noiseTol);
+    EXPECT_NEAR(2.0, points[pcMid], noiseTol);
+
+    // Beyond the depth far clip plane, inside the far clip plane
+    render(6.0);
+    EXPECT_FLOAT_EQ(gz::math::INF_F, scan[mid]);
+    EXPECT_FLOAT_EQ(gz::math::INF_F, points[pcMid]);
+
+    // Closer than the depth near clip plane, beyond the near clip plane
+    render(0.3);
+    EXPECT_FLOAT_EQ(-gz::math::INF_F, scan[mid]);
+    EXPECT_FLOAT_EQ(-gz::math::INF_F, points[pcMid]);
+
+    c1.reset();
+    c2.reset();
+    engine->DestroyScene(scene);
+  }
 }
 
 /////////////////////////////////////////////////

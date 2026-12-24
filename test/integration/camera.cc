@@ -895,6 +895,9 @@ TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyOddSizes))
   for (PixelFormat format : {PF_R8G8B8, PF_R8G8B8A8, PF_L8})
   {
     SCOPED_TRACE(PixelUtil::Name(format));
+    // Ogre 1 has no PF_R8G8B8A8 entry in its format table
+    if (format == PF_R8G8B8A8 && this->engine->Name() == "ogre")
+      continue;
     ScenePtr scene = engine->CreateScene("scene");
     ASSERT_NE(nullptr, scene);
     scene->SetBackgroundColor(0, 0, 0);

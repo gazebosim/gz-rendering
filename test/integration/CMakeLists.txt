@@ -11,6 +11,7 @@ set(tests
   heightmap
   lidar_visual
   mesh
+  pipelined_readback
   projector
   render_pass
   scene

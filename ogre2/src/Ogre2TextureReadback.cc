@@ -16,6 +16,10 @@
  */
 #include "Ogre2TextureReadback.hh"
 
+#include <algorithm>
+#include <chrono>
+#include "Ogre2PixelConversion.hh"
+
 #include <gz/common/Console.hh>
 
 #ifdef _MSC_VER
@@ -109,17 +113,51 @@ bool Ogre2TextureReadback::ReadBack(Ogre::TextureGpu *_texture,
   }
   else
   {
-    // Formats differ: read back unconverted into regular memory, then
-    // convert there, never straight out of the mapped GPU buffer, one byte
-    // at a time. Where the driver maps that buffer uncached (Mesa freedreno
-    // on Adreno) that costs ~40 ms per 848x480 RGB frame. The buffer is kept
-    // across calls so it is not allocated on every frame.
-    Ogre::TextureBox rawBox = textureBoxFor(_texture, texFormat);
-    this->conversionBuffer.resize(rawBox.getSizeBytes());
-    rawBox.data = this->conversionBuffer.data();
-    fetch(rawBox);
-    Ogre::PixelFormatGpuUtils::bulkPixelConversion(
-        rawBox, texFormat, dstBox, _dstFormat);
+    // Formats differ. A colour camera's RGBA8 to RGB8 drops the alpha bytes
+    // in one pass (DropAlphaRgba8), either straight out of the mapped
+    // buffer or from a copy of it in regular memory. Straight out of it is
+    // fastest where the driver maps it cached (one pass over the frame
+    // instead of two), and very slow where it maps it uncached (Mesa
+    // freedreno on Adreno: ~40 ms per 848x480 frame read a byte at a time).
+    // Which one applies is found by timing both on the first frames; the
+    // bytes written are the same either way.
+    constexpr unsigned int kTimedPerPath = 4u;
+    using Clock = std::chrono::steady_clock;
+    const bool dropAlpha = mapped.data &&
+        CanDropAlphaRgba8(texFormat, _dstFormat);
+    const bool fromMapped = dropAlpha &&
+        (this->convertFrom == ConvertFrom::kMapped ||
+         (this->convertFrom == ConvertFrom::kUndecided &&
+          this->timedConversions % 2u == 0u));
+    const auto start = Clock::now();
+    if (fromMapped && DropAlphaRgba8(mapped, texFormat, dstBox, _dstFormat))
+    {
+      this->ticket.Unmap();
+    }
+    else
+    {
+      // The buffer is kept across calls so it is not allocated on every
+      // frame.
+      Ogre::TextureBox rawBox = textureBoxFor(_texture, texFormat);
+      this->conversionBuffer.resize(rawBox.getSizeBytes());
+      rawBox.data = this->conversionBuffer.data();
+      fetch(rawBox);
+      if (!DropAlphaRgba8(rawBox, texFormat, dstBox, _dstFormat))
+      {
+        Ogre::PixelFormatGpuUtils::bulkPixelConversion(
+            rawBox, texFormat, dstBox, _dstFormat);
+      }
+    }
+    if (dropAlpha && this->convertFrom == ConvertFrom::kUndecided)
+    {
+      auto &fastest = fromMapped ? this->fastestMapped : this->fastestCopy;
+      fastest = std::min(fastest, Clock::now() - start);
+      if (++this->timedConversions == 2u * kTimedPerPath)
+      {
+        this->convertFrom = this->fastestMapped <= this->fastestCopy ?
+            ConvertFrom::kMapped : ConvertFrom::kCopy;
+      }
+    }
   }
   return true;
 }

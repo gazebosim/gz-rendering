@@ -886,6 +886,54 @@ TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(CopyIntoExternalBuffer))
 }
 
 /////////////////////////////////////////////////
+// The RGB frames of a colour camera are converted either straight from the
+// mapped readback buffer or from a copy of it, whichever the first frames
+// time as faster (both are tried on those frames). A still scene must give
+// the same bytes on every frame, whichever was used.
+TEST_F(CameraTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(SameFramesFromEitherCopy))
+{
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetBackgroundColor(0.2, 0.4, 0.6);
+  scene->SetAmbientLight(1, 1, 1);
+  VisualPtr root = scene->RootVisual();
+
+  CameraPtr camera = scene->CreateCamera();
+  ASSERT_NE(nullptr, camera);
+  camera->SetWorldPosition(-1, 0.3, 0.2);
+  camera->SetImageWidth(67);
+  camera->SetImageHeight(41);
+  camera->SetImageFormat(PF_R8G8B8);
+  root->AddChild(camera);
+
+  VisualPtr box = scene->CreateVisual();
+  box->AddGeometry(scene->CreateBox());
+  MaterialPtr material = scene->CreateMaterial();
+  material->SetAmbient(0.9, 0.5, 0.1);
+  material->SetDiffuse(0.9, 0.5, 0.1);
+  box->SetMaterial(material);
+  root->AddChild(box);
+
+  Image first = camera->CreateImage();
+  camera->Capture(first);
+  // Not a uniform frame: the box and the background differ in every channel
+  const auto *f = first.Data<unsigned char>();
+  const unsigned int centre = (41 / 2 * 67 + 67 / 2) * 3;
+  EXPECT_NE(f[0], f[centre]);
+  EXPECT_NE(f[2], f[centre + 2]);
+
+  for (int i = 0; i < 12; ++i)
+  {
+    Image next = camera->CreateImage();
+    camera->Capture(next);
+    ASSERT_EQ(0, std::memcmp(first.Data(), next.Data(), first.MemorySize()))
+        << "frame " << i + 1;
+  }
+
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
 // The readback keeps its staging buffer across frames: captures at odd
 // sizes, with the camera resized between frames, must still give the right
 // pixels. PF_R8G8B8 is converted from the camera's RGBA texture; PF_R8G8B8A8

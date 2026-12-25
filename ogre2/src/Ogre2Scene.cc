@@ -80,6 +80,7 @@
 #include <Compositor/Pass/PassClear/OgreCompositorPassClearDef.h>
 #include <Compositor/Pass/PassQuad/OgreCompositorPassQuadDef.h>
 #include <Compositor/Pass/PassScene/OgreCompositorPassSceneDef.h>
+#include <OgreDecal.h>
 #include <OgreDepthBuffer.h>
 #include <OgreMatrix4.h>
 #include <OgrePlatformInformation.h>
@@ -101,6 +102,9 @@ class gz::rendering::Ogre2ScenePrivate
 {
   /// \brief Flag to indicate if shadows need to be updated
   public: bool shadowsDirty = true;
+
+  /// \brief Whether clustered forward lighting (Forward+) is enabled.
+  public: bool forwardClustered = false;
 
   /// \brief Flag to indicate if sky is enabled or not
   public: bool skyEnabled = false;
@@ -255,6 +259,8 @@ void Ogre2Scene::PreRender()
   }
 
   BaseScene::PreRender();
+
+  this->UpdateForwardClustered();
 
   if (!this->LegacyAutoGpuFlush())
   {
@@ -1500,11 +1506,29 @@ void Ogre2Scene::CreateContext()
   this->ogreSceneManager->setShadowDirectionalLightExtrusionDistance(500.0f);
   this->ogreSceneManager->setShadowFarDistance(500.0f);
 
-  // enable forward plus to support multiple lights
-  // this is required for non-shadow-casting point lights and
-  // spot lights to work
+  // Forward plus (clustered forward lighting) is enabled by PreRender
+  // only while the scene needs it, see UpdateForwardClustered.
+}
+
+//////////////////////////////////////////////////
+void Ogre2Scene::UpdateForwardClustered()
+{
+  // Forward plus is required for non-shadow-casting point lights and spot
+  // lights to work, and for the decals of projectors. Without them it only
+  // costs time: it sorts the lights into clusters for every camera pass.
+  bool needed = this->ogreSceneManager->getMovableObjectIterator(
+      Ogre::DecalFactory::FACTORY_TYPE_NAME).hasMoreElements();
+  for (unsigned int i = 0; !needed && i < this->LightCount(); ++i)
+  {
+    if (!std::dynamic_pointer_cast<DirectionalLight>(this->LightByIndex(i)))
+      needed = true;
+  }
+
+  if (needed == this->dataPtr->forwardClustered)
+    return;
+  this->dataPtr->forwardClustered = needed;
   this->ogreSceneManager->setForwardClustered(
-    true, 16, 8, 24, 96, 4, 0, 1, 500);
+    needed, 16, 8, 24, 96, 4, 0, 1, 500);
 }
 
 //////////////////////////////////////////////////

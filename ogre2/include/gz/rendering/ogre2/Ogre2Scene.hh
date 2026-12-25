@@ -409,6 +409,11 @@ namespace gz
       /// textures as the number of shadow casting lights
       protected: void UpdateShadowNode();
 
+      /// \brief Enable clustered forward lighting (Forward+) while the scene
+      /// has a point or spot light or a projector, which need it, and
+      /// disable it otherwise.
+      private: void UpdateForwardClustered();
+
       /// \brief Create ogre compositor shadow node definition. The function
       /// takes a vector of parameters that describe the type, number, and
       /// resolution of textures create. Note that it is not necessary to

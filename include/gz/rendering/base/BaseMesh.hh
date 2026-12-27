@@ -474,8 +474,8 @@ namespace gz
     void BaseSubMesh<T>::PreRender()
     {
       T::PreRender();
-      if (this->Material())
-        this->Material()->PreRender();
+      if (this->material)
+        this->material->PreRender();
     }
     }
   }

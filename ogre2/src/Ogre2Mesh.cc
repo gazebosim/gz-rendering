@@ -278,6 +278,17 @@ Ogre::MovableObject *Ogre2Mesh::OgreObject() const
 }
 
 //////////////////////////////////////////////////
+void Ogre2Mesh::PreRender()
+{
+  // As Ogre2Visual::PreRenderChildren
+  const auto end = this->subMeshes->End();
+  for (auto it = this->subMeshes->Begin(); it != end; ++it)
+    (*it)->PreRender();
+
+  Ogre2Geometry::PreRender();
+}
+
+//////////////////////////////////////////////////
 SubMeshStorePtr Ogre2Mesh::SubMeshes() const
 {
   return this->subMeshes;

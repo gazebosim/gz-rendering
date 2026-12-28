@@ -137,7 +137,13 @@ RenderEngine *OgreRenderEnginePlugin::Engine() const
 OgreRenderEngine::OgreRenderEngine() :
   dataPtr(new OgreRenderEnginePrivate)
 {
-  this->ogrePaths.push_back(OGRE_RESOURCE_PATH);
+  std::string compiledPath = OGRE_RESOURCE_PATH;
+  // Binary package relocation can leave NUL padding after the directory.
+  // Trim it before comparing directories or appending plugin filenames.
+  const auto padding = compiledPath.find('\0');
+  if (padding != std::string::npos)
+    compiledPath.resize(padding);
+  this->ogrePaths.push_back(compiledPath);
 
   const char *env = std::getenv("OGRE_RESOURCE_PATH");
   if (env)
@@ -153,14 +159,14 @@ OgreRenderEngine::OgreRenderEngine() :
     {
       duplicate = std::filesystem::equivalent(
           std::filesystem::path(envPath),
-          std::filesystem::path(OGRE_RESOURCE_PATH));
+          std::filesystem::path(compiledPath));
     }
     catch (const std::filesystem::filesystem_error &)
     {
       // equivalent() throws if either path does not exist. Fall back to a
       // textual comparison in that case so we still catch the common
       // "same dir, different slash style" scenario on Windows.
-      duplicate = (envPath == std::string(OGRE_RESOURCE_PATH));
+      duplicate = (envPath == compiledPath);
     }
     if (!duplicate)
       this->ogrePaths.push_back(envPath);

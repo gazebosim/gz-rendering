@@ -18,6 +18,7 @@
 #define GZ_RENDERING_OGRE2_OGRE2TEXTUREREADBACK_HH_
 
 #include <cstdint>
+#include <chrono>
 #include <vector>
 
 #include "gz/rendering/config.hh"
@@ -69,6 +70,32 @@ namespace gz
       /// \brief Raw readback in the texture's own format, used when the
       /// formats differ. Empty until then; reused across calls.
       private: std::vector<uint8_t> conversionBuffer;
+
+      /// \brief Where a colour camera's frame is converted from: decided by
+      /// timing the first frames, see ReadBack().
+      private: enum class ConvertFrom
+      {
+        /// \brief Still timing both
+        kUndecided,
+        /// \brief Straight from the mapped staging buffer
+        kMapped,
+        /// \brief From a copy of it in conversionBuffer
+        kCopy
+      };
+
+      /// \brief Where frames are converted from.
+      private: ConvertFrom convertFrom{ConvertFrom::kUndecided};
+
+      /// \brief Frames timed so far while undecided.
+      private: unsigned int timedConversions{0u};
+
+      /// \brief Fastest conversion seen straight from the mapped buffer.
+      private: std::chrono::steady_clock::duration fastestMapped{
+          std::chrono::steady_clock::duration::max()};
+
+      /// \brief Fastest copy and conversion seen.
+      private: std::chrono::steady_clock::duration fastestCopy{
+          std::chrono::steady_clock::duration::max()};
 
       /// \brief Staging ticket kept across calls, recreated when the
       /// texture's size or format changes. Image2::copyContentsToMemory()

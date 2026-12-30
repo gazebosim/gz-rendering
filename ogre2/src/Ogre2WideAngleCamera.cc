@@ -380,6 +380,7 @@ void Ogre2WideAngleCamera::PreRender()
 //////////////////////////////////////////////////
 void Ogre2WideAngleCamera::Destroy()
 {
+  this->dataPtr->readback.Destroy();
   this->RemoveAllRenderPasses();
   this->DestroyTextures();
   this->DestroyRenderTexture();

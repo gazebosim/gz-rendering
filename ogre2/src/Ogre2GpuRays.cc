@@ -94,6 +94,17 @@ class GZ_RENDERING_OGRE2_HIDDEN
   private: virtual void passPosExecute(
       Ogre::CompositorPass *_pass) override;
 
+  /// rief Give every Item the solid material that renders its laser
+  /// retro value, and switch the rendering mode to solid colour.
+  public: void Apply();
+
+  /// rief Undo Apply().
+  public: void Restore();
+
+  /// rief True while Apply() and Restore() are done around all the cube
+  /// faces of a render instead of in each face's main pass.
+  public: bool appliedForAllFaces{false};
+
   /// \brief Scene manager
   private: Ogre2ScenePtr scene = nullptr;
 
@@ -288,7 +299,13 @@ void Ogre2LaserRetroMaterialSwitcher::passPreExecute(
 
   if(_pass->getDefinition()->mIdentifier != kLaserRetroMainDepthPassId)
     return;
+  if (!this->appliedForAllFaces)
+    this->Apply();
+}
 
+//////////////////////////////////////////////////
+void Ogre2LaserRetroMaterialSwitcher::Apply()
+{
   auto engine = Ogre2RenderEngine::Instance();
   engine->SetGzOgreRenderingMode(GORM_SOLID_COLOR);
 
@@ -496,7 +513,13 @@ void Ogre2LaserRetroMaterialSwitcher::passPosExecute(
 {
   if(_pass->getDefinition()->mIdentifier != kLaserRetroMainDepthPassId)
     return;
+  if (!this->appliedForAllFaces)
+    this->Restore();
+}
 
+//////////////////////////////////////////////////
+void Ogre2LaserRetroMaterialSwitcher::Restore()
+{
   auto engine = Ogre2RenderEngine::Instance();
   Ogre::HlmsManager *hlmsManager = engine->OgreRoot()->getHlmsManager();
 
@@ -1206,6 +1229,24 @@ void Ogre2GpuRays::UpdateRenderTarget1stPass()
   this->dataPtr->mainPassSceneDef->setVisibilityMask(
     this->VisibilityMask() & ~Ogre2ParticleEmitter::kParticleVisibilityFlags);
 
+  // Every face renders the same Items with the same laser retro materials:
+  // switch them once around all the faces rather than in each face's main
+  // pass, which walks the whole scene twice per face. Not with particles in
+  // the scene: each face's particle pass needs the materials restored.
+  const bool switchForAllFaces = !this->dataPtr->cubeFaceIdx.empty() &&
+      !this->scene->OgreSceneManager()->getMovableObjectIterator(
+          Ogre::ParticleSystemFactory::FACTORY_TYPE_NAME).hasMoreElements();
+  for (auto i : this->dataPtr->cubeFaceIdx)
+  {
+    this->dataPtr->laserRetroMaterialSwitcher[i]->appliedForAllFaces =
+        switchForAllFaces;
+  }
+  Ogre2LaserRetroMaterialSwitcher *switcher = switchForAllFaces ?
+      this->dataPtr->laserRetroMaterialSwitcher[
+          *this->dataPtr->cubeFaceIdx.begin()].get() : nullptr;
+  if (switcher)
+    switcher->Apply();
+
   // update the compositors
   for (auto i : this->dataPtr->cubeFaceIdx)
   {
@@ -1239,6 +1280,8 @@ void Ogre2GpuRays::UpdateRenderTarget1stPass()
 
     this->dataPtr->ogreCompositorWorkspace1st[i]->setEnabled(false);
   }
+  if (switcher)
+    switcher->Restore();
 }
 
 /////////////////////////////////////////////////

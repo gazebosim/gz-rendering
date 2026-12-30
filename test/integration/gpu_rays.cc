@@ -35,7 +35,10 @@
 #include <gz/utils/Environment.hh>
 #include <gz/utils/ExtraTestMacros.hh>
 
+#include "gz/rendering/Camera.hh"
 #include "gz/rendering/GpuRays.hh"
+#include "gz/rendering/Image.hh"
+#include "gz/rendering/Material.hh"
 #include "gz/rendering/ParticleEmitter.hh"
 #include "gz/rendering/Heightmap.hh"
 #include "gz/rendering/Mesh.hh"
@@ -1592,5 +1595,101 @@ TEST_F(GpuRaysTest,
 
   c.reset();
   scene->DestroySensor(gpuRays);
+  engine->DestroyScene(scene);
+}
+
+/////////////////////////////////////////////////
+/// \brief A lidar spanning several cube faces swaps the scene's materials for
+/// its laser retro pass. A camera that renders after it must see the scene
+/// as before, and the lidar must keep reading the laser retro values.
+TEST_F(GpuRaysTest,
+       GZ_UTILS_TEST_DISABLED_ON_WIN32(CameraAfterGpuRaysSeesSameScene))
+{
+  ScenePtr scene = engine->CreateScene("scene");
+  ASSERT_NE(nullptr, scene);
+  scene->SetAmbientLight(0.5, 0.5, 0.5);
+  VisualPtr root = scene->RootVisual();
+
+  DirectionalLightPtr light = scene->CreateDirectionalLight();
+  light->SetDirection(-0.5, 0.5, -1);
+  light->SetDiffuseColor(0.8, 0.8, 0.8);
+  root->AddChild(light);
+
+  // Two coloured boxes, in different cube faces of the lidar
+  const double laserRetro = 1500;
+  MaterialPtr red = scene->CreateMaterial();
+  red->SetDiffuse(1.0, 0.0, 0.0);
+  red->SetAmbient(1.0, 0.0, 0.0);
+  MaterialPtr blue = scene->CreateMaterial();
+  blue->SetDiffuse(0.0, 0.0, 1.0);
+  blue->SetAmbient(0.0, 0.0, 1.0);
+  VisualPtr box1 = scene->CreateVisual("box1");
+  box1->AddGeometry(scene->CreateBox());
+  box1->SetMaterial(red);
+  box1->SetWorldPosition(3, 0, 0.5);
+  box1->SetUserData("laser_retro", laserRetro);
+  root->AddChild(box1);
+  VisualPtr box2 = scene->CreateVisual("box2");
+  box2->AddGeometry(scene->CreateBox());
+  box2->SetMaterial(blue);
+  box2->SetWorldPosition(0, -3, 0.5);
+  box2->SetUserData("laser_retro", laserRetro);
+  root->AddChild(box2);
+
+  CameraPtr camera = scene->CreateCamera("camera");
+  camera->SetImageWidth(160);
+  camera->SetImageHeight(120);
+  camera->SetHFOV(GZ_PI / 2.0);
+  camera->SetWorldPosition(-2, 2, 2);
+  camera->SetWorldRotation(0, 0.5, -0.785);
+  root->AddChild(camera);
+
+  // 180 degrees: more than one cube face
+  const unsigned int rayCount = 320;
+  GpuRaysPtr gpuRays = scene->CreateGpuRays("gpu_rays");
+  gpuRays->SetWorldPosition(0, 0, 0.5);
+  gpuRays->SetNearClipPlane(0.1);
+  gpuRays->SetFarClipPlane(10.0);
+  gpuRays->SetAngleMin(-GZ_PI / 2.0);
+  gpuRays->SetAngleMax(GZ_PI / 2.0);
+  gpuRays->SetRayCount(rayCount);
+  gpuRays->SetVerticalRayCount(1);
+  root->AddChild(gpuRays);
+
+  const unsigned int channels = gpuRays->Channels();
+  std::vector<float> scan(rayCount * channels);
+  common::ConnectionPtr c = gpuRays->ConnectNewGpuRaysFrame(
+      std::bind(&::OnNewGpuRaysFrame, scan.data(), std::placeholders::_1,
+        std::placeholders::_2, std::placeholders::_3, std::placeholders::_4,
+        std::placeholders::_5));
+
+  Image before = camera->CreateImage();
+  camera->Capture(before);
+
+  gpuRays->Update();
+  // box1 straight ahead, box2 at the right end of the scan
+  EXPECT_NEAR(laserRetro, scan[(rayCount / 2) * channels + 1], 5.0);
+  EXPECT_NEAR(laserRetro, scan[1], 5.0);
+
+  Image after = camera->CreateImage();
+  camera->Capture(after);
+
+  const auto *a = before.Data<unsigned char>();
+  const auto *b = after.Data<unsigned char>();
+  unsigned int coloured = 0;
+  for (unsigned int i = 0; i < before.MemorySize(); i += 3)
+  {
+    EXPECT_EQ(a[i], b[i]) << "pixel " << i / 3;
+    EXPECT_EQ(a[i + 1], b[i + 1]) << "pixel " << i / 3;
+    EXPECT_EQ(a[i + 2], b[i + 2]) << "pixel " << i / 3;
+    if (a[i] > 100 && a[i + 1] < 50 && a[i + 2] < 50)
+      ++coloured;
+    if (::testing::Test::HasFailure())
+      break;
+  }
+  // The red box is in view: the check compares lit pixels, not an empty view
+  EXPECT_GT(coloured, 50u);
+
+  c.reset();
   engine->DestroyScene(scene);
 }

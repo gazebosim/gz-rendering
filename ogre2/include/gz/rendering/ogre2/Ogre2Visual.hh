@@ -88,6 +88,12 @@ namespace gz
                      gz::math::AxisAlignedBox &_box, bool _local) const;
 
       // Documentation inherited.
+      protected: virtual void PreRenderChildren() override;
+
+      // Documentation inherited.
+      protected: virtual void PreRenderGeometries() override;
+
+      // Documentation inherited.
       protected: virtual GeometryStorePtr Geometries() const override;
 
       // Documentation inherited.

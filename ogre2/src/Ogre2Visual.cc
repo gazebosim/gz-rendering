@@ -163,6 +163,25 @@ void Ogre2Visual::SetVisibilityFlags(uint32_t _flags)
 }
 
 //////////////////////////////////////////////////
+void Ogre2Visual::PreRenderChildren()
+{
+  // This runs for every visual of the scene in every frame: walk the store
+  // itself, without the shared pointers and the casts that the base class
+  // needs to get to each child.
+  const auto end = this->children->End();
+  for (auto it = this->children->Begin(); it != end; ++it)
+    (*it)->PreRender();
+}
+
+//////////////////////////////////////////////////
+void Ogre2Visual::PreRenderGeometries()
+{
+  const auto end = this->geometries->End();
+  for (auto it = this->geometries->Begin(); it != end; ++it)
+    (*it)->PreRender();
+}
+
+//////////////////////////////////////////////////
 GeometryStorePtr Ogre2Visual::Geometries() const
 {
   return this->geometries;

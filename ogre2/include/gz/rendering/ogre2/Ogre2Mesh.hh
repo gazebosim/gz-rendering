@@ -90,6 +90,9 @@ namespace gz
       // Documentation inherited
       public: virtual Ogre::MovableObject *OgreObject() const override;
 
+      // Documentation inherited.
+      public: virtual void PreRender() override;
+
       /// \brief Get a list of submeshes in this mesh
       protected: virtual SubMeshStorePtr SubMeshes() const override;
 

@@ -52,6 +52,9 @@ class gz::rendering::TransformControllerPrivate
   /// \brief Current active axis of transformation
   public: gz::math::Vector3d axis;
 
+  /// \brief Current hovered axis of transformation
+  public: gz::math::Vector3d hoveredAxis;
+
   /// \brief Flag to indicate that transformation is in progress.
   public: bool active = false;
 
@@ -116,6 +119,7 @@ void TransformController::Update()
   // update gizmo
   this->dataPtr->gizmoVisual->SetTransformMode(this->dataPtr->mode);
   this->dataPtr->gizmoVisual->SetActiveAxis(this->dataPtr->axis);
+  this->dataPtr->gizmoVisual->SetHoveredAxis(this->dataPtr->hoveredAxis);
 
   if (!this->dataPtr->camera)
     return;
@@ -178,6 +182,7 @@ void TransformController::Attach(NodePtr _node)
 void TransformController::Detach()
 {
   this->dataPtr->node.reset();
+  this->dataPtr->hoveredAxis = math::Vector3d::Zero;
 }
 
 //////////////////////////////////////////////////
@@ -187,6 +192,7 @@ void TransformController::SetTransformMode(TransformMode _mode)
     return;
 
   this->dataPtr->mode = _mode;
+  this->dataPtr->hoveredAxis = math::Vector3d::Zero;
 }
 
 //////////////////////////////////////////////////
@@ -205,6 +211,18 @@ math::Vector3d TransformController::ActiveAxis() const
 void TransformController::SetActiveAxis(const math::Vector3d &_axis)
 {
   this->dataPtr->axis = _axis;
+}
+
+//////////////////////////////////////////////////
+math::Vector3d TransformController::HoveredAxis() const
+{
+  return this->dataPtr->hoveredAxis;
+}
+
+//////////////////////////////////////////////////
+void TransformController::SetHoveredAxis(const math::Vector3d &_axis)
+{
+  this->dataPtr->hoveredAxis = _axis;
 }
 
 //////////////////////////////////////////////////
